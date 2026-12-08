@@ -1,10 +1,10 @@
 {
-  "lastRunAt": "2026-12-08T12:07:21.126Z",
-  "fetched": 0,
-  "inserted": 0,
+  "lastRunAt": "2026-12-08T13:07:34.393Z",
+  "fetched": 18,
+  "inserted": 18,
   "skipped": 0,
   "metadata": {
-    "ranAt": "2026-12-08T12:07:21.241Z",
+    "ranAt": "2026-12-08T13:07:34.489Z",
     "ok": false,
     "quotaHit": false,
     "stoppedOn": "queue-empty",
