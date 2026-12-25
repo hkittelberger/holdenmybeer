@@ -145,21 +145,28 @@ export const load: PageServerLoad = async ({ url }) => {
 					plays: string;
 					minutes: string;
 				}>(
-					`select p.track_uri as uri,
-					coalesce(t.name, max(p.track_name))            as name,
-					ar.name                                       as artist,
-					al.cover_url, al.accent_1, al.accent_2, t.duration_ms,
-					count(*)::text                                as plays,
-					round(sum(${MS}) / 60000.0)::text             as minutes
-				 from plays p
-				 left join tracks t on t.uri = p.track_uri
-				 left join albums al on al.id = t.album_id
-				 left join track_artists ta on ta.track_uri = p.track_uri and ta.role = 'primary'
-				 left join artists ar on ar.id = ta.artist_id
-				 where ${COUNTED} ${filterSong}
-				 group by p.track_uri, t.name, ar.name, al.cover_url, al.accent_1, al.accent_2, t.duration_ms
-				 order by count(*) desc
-				 limit 50`,
+					// one row per song, whichever release was played; a play without
+					// metadata yet is its own song
+					`with top as (
+					select coalesce(t.song_key, p.track_uri) as uri, max(p.track_name) as played_as,
+						count(*) as plays, sum(${MS}) / 60000.0 as minutes
+					from plays p
+					left join tracks t on t.uri = p.track_uri
+					where ${COUNTED} ${filterSong}
+					group by 1
+					order by count(*) desc, 1
+					limit 50
+				 )
+				 select top.uri, coalesce(s.name, nullif(k.name, ''), top.played_as) as name,
+					ar.name as artist,
+					al.cover_url, al.accent_1, al.accent_2, k.duration_ms,
+					top.plays::text as plays, round(top.minutes)::text as minutes
+				 from top
+				 left join tracks k on k.uri = top.uri
+				 left join songs s on s.song_key = top.uri
+				 left join albums al on al.id = coalesce(s.home_album_id, k.album_id)
+				 left join artists ar on ar.id = s.primary_artist_id
+				 order by top.plays desc, top.uri`,
 					params
 				),
 				allTime

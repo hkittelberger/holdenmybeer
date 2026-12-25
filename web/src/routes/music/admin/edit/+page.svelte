@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import DecisionList from '$lib/admin/DecisionList.svelte';
+	import EditionTools from '$lib/admin/EditionTools.svelte';
+	import ReviewList from '$lib/admin/ReviewList.svelte';
+	import SongFinder from '$lib/admin/SongFinder.svelte';
+	import { DecisionQueue } from '$lib/admin/decisions.svelte';
 	import Sleeve from '$lib/design/Sleeve.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
@@ -17,6 +22,9 @@
 	};
 
 	let { data, form }: PageProps = $props();
+
+	// song and edition decisions, saved one batch at a time
+	const queue = new DecisionQueue();
 
 	// ── add / edit an album ────────────────────────────────────────────────
 	let query = $state('');
@@ -661,6 +669,16 @@
 		</div>
 	</form>
 
+	<!-- ══ songs and editions ═════════════════════════════════════════ -->
+	<p class="mt-10 border-t border-rule pt-5 text-[13px] text-ink-muted">
+		Songs are merged across releases automatically. Your decisions below apply right away; the
+		charts update on the next hourly run.
+	</p>
+	<ReviewList reviews={data.reviews} {queue} />
+	<SongFinder {queue} />
+	<EditionTools {queue} />
+	<DecisionList decisions={data.decisions} {queue} />
+
 	<!-- ══ yearly playlist links ══════════════════════════════════════ -->
 	<h2
 		class="u-caps mt-10 font-display text-[26px] font-bold"
@@ -773,4 +791,29 @@
 	<p class="mt-6 text-[13px] text-ink-muted">
 		<a class="text-copper underline underline-offset-4" href="/music">← Back to the catalogue</a>
 	</p>
+</div>
+
+<!-- always in view: the button that was pressed may have scrolled away -->
+<div
+	role="status"
+	class="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4"
+>
+	{#if queue.error}
+		<div
+			class="pointer-events-auto flex max-w-[560px] items-center gap-4 rounded-[3px] border border-copper bg-raised px-4 py-3 text-[13px] shadow-[0_8px_24px_rgba(24,32,26,.18)]"
+		>
+			<p>Not saved. {queue.error}</p>
+			<button
+				type="button"
+				onclick={() => (queue.error = '')}
+				class="u-caps font-mono text-[10px] tracking-[0.1em] text-copper">Dismiss</button
+			>
+		</div>
+	{:else if queue.busy}
+		<p
+			class="rounded-[3px] bg-ink px-4 py-3 text-[13px] text-paper shadow-[0_8px_24px_rgba(24,32,26,.18)]"
+		>
+			Saving and regrouping songs. This takes a few seconds, and you can keep going.
+		</p>
+	{/if}
 </div>

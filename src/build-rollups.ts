@@ -16,13 +16,18 @@
  *  - Minutes for a counted play: live → duration_ms/60000 (full-length
  *    proxy); export → ms_played/60000.
  *  - All calendar bucketing is America/New_York.
- *  - Artist attribution joins track_artists (role='primary'); album
- *    attribution joins tracks→albums. Plays whose track isn't resolved yet
+ *  - Songs, album copies and home albums come from rebuild_songs()
+ *    (migration 015), called first in its own transaction. If it fails, the
+ *    rollups still rebuild on the last good grouping.
+ *  - Artist attribution joins track_artists (role='primary') on the version
+ *    that was played, so merging songs never moves artist minutes. Album
+ *    attribution goes to the song's home album. Plays whose track isn't resolved yet
  *    (BP2 pending) simply don't contribute to the artist/album rollups and
  *    fold in automatically on the next rebuild after BP2. daily_minutes and
  *    track-level discovery need no metadata and are always complete.
  *  - "New" in monthly_discovery = first-ever counted play of that
- *    artist/track falls in the month (CLAUDE.md unresolved #8 default).
+ *    artist/song falls in the month (CLAUDE.md unresolved #8 default).
+ *    entity_type 'track' counts songs; a play without metadata is its own song.
  */
 
 import { Client } from "pg";
@@ -37,9 +42,14 @@ truncate monthly_artist_minutes, yearly_album_minutes, daily_minutes, monthly_di
 create temporary table _counted on commit drop as
 select
   p.track_uri,
+  coalesce(t.song_key, p.track_uri)                                   as song_key,
+  coalesce(s.home_album_id, al.canonical_id, t.album_id)              as album_id,
   (p.played_at at time zone 'America/New_York')                       as ny_ts,
   (case when p.source = 'live' then p.duration_ms else p.ms_played end) / 60000.0 as minutes
 from plays p
+left join tracks t  on t.uri = p.track_uri
+left join songs s   on s.song_key = t.song_key
+left join albums al on al.id = t.album_id
 where p.source = 'live' or p.ms_played >= 30000;
 
 -- daily_minutes ------------------------------------------------------------
@@ -50,10 +60,9 @@ group by 1;
 
 -- yearly_album_minutes ----------------------------------------------------
 insert into yearly_album_minutes (year, album_id, minutes)
-select extract(year from c.ny_ts)::int, al.id, sum(c.minutes)
+select extract(year from c.ny_ts)::int, c.album_id, sum(c.minutes)
 from _counted c
-join tracks t on t.uri = c.track_uri
-join albums al on al.id = t.album_id
+where c.album_id is not null
 group by 1, 2;
 
 -- monthly_artist_minutes (+ pct of that month's TOTAL listening) ---------
@@ -75,20 +84,20 @@ select am.y, am.m, am.artist_id, am.minutes,
 from artist_month am
 join month_total mt on mt.y = am.y and mt.m = am.m;
 
--- monthly_discovery: tracks ---------------------------------------------
+-- monthly_discovery: songs ----------------------------------------------
 insert into monthly_discovery (year, month, entity_type, new_count, repeat_count)
 with first_play as (
-  select track_uri, date_trunc('month', min(ny_ts)) as first_mon
+  select song_key, date_trunc('month', min(ny_ts)) as first_mon
   from _counted group by 1
 ),
 played_month as (
-  select distinct track_uri, date_trunc('month', ny_ts) as mon from _counted
+  select distinct song_key, date_trunc('month', ny_ts) as mon from _counted
 )
 select extract(year from pm.mon)::int, extract(month from pm.mon)::int, 'track',
        count(*) filter (where fp.first_mon = pm.mon),
        count(*) filter (where fp.first_mon < pm.mon)
 from played_month pm
-join first_play fp using (track_uri)
+join first_play fp using (song_key)
 group by 1, 2;
 
 -- monthly_discovery: artists ------------------------------------------
@@ -122,6 +131,16 @@ async function main(): Promise<number> {
   const client = new Client({ connectionString: pgConnectionString(url) });
   await client.connect();
   try {
+    let groupingFailed = false;
+    try {
+      const t = Date.now();
+      const { rows } = await client.query<{ r: unknown }>("select public.rebuild_songs() as r");
+      console.log(`songs regrouped in ${Date.now() - t}ms`, JSON.stringify(rows[0].r));
+    } catch (err) {
+      groupingFailed = true;
+      console.error("song grouping failed (rollups use the last good grouping):", err);
+    }
+
     const t0 = Date.now();
     await client.query("begin");
     await client.query(REBUILD);
@@ -135,7 +154,7 @@ async function main(): Promise<number> {
     `);
     console.log(`rollups rebuilt in ${Date.now() - t0}ms`);
     for (const r of counts.rows) console.log(`  ${r.tbl}: ${r.n}`);
-    return 0;
+    return groupingFailed ? 1 : 0; // the step shows red, but the charts are fresh
   } catch (err) {
     await client.query("rollback").catch(() => {});
     console.error("rollup rebuild failed (plays are unaffected):", err);

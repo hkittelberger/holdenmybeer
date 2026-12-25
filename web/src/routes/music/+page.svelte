@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import SectionHeader from '$lib/design/SectionHeader.svelte';
 	import AlbumCarousel from '$lib/design/AlbumCarousel.svelte';
-	import AlbumDetail from '$lib/design/AlbumDetail.svelte';
+	import AlbumDetailById from '$lib/design/AlbumDetailById.svelte';
 	import ArtistDetail from '$lib/design/ArtistDetail.svelte';
 	import Sleeve from '$lib/design/Sleeve.svelte';
 	import RangeSlider from '$lib/design/RangeSlider.svelte';
@@ -83,7 +83,7 @@
 		const dir = sortDir === 'asc' ? 1 : -1;
 		out = [...out].sort((a, b) => {
 			if (sortKey === 'rating') return ((a.rating ?? 0) - (b.rating ?? 0)) * dir;
-			if (sortKey === 'minutes') return (a.lifetime_minutes - b.lifetime_minutes) * dir;
+			if (sortKey === 'minutes') return (a.total_minutes - b.total_minutes) * dir;
 			const av = sortKey === 'release' ? a.release_date : a.date_rated;
 			const bv = sortKey === 'release' ? b.release_date : b.date_rated;
 			return ((av ?? '') < (bv ?? '') ? -1 : 1) * dir;
@@ -123,7 +123,6 @@
 	// open / close detail. State drives rendering; the URL is kept in sync
 	// for deep-linking (?open=<albumId>) but is not the source of truth.
 	let openId = $state<string | null>(page.url.searchParams.get('open'));
-	const openAlbum = $derived(data.albums.find((a) => a.id === openId) ?? null);
 
 	function syncUrl(id: string | null) {
 		if (!browser) return;
@@ -356,7 +355,7 @@
 									{#if mobile}
 										<span class="mt-0.5 block truncate font-mono text-[10px] text-ink-faintest">
 											{dateShort(a.release_date)} · {dateShort(a.date_rated)} · {fmt(
-												a.lifetime_minutes
+												a.total_minutes
 											)}m
 										</span>
 									{/if}
@@ -367,8 +366,7 @@
 									>
 									<span class="font-mono text-[12px] text-ink-muted">{dateShort(a.date_rated)}</span
 									>
-									<span class="font-mono text-[12px] text-ink-muted">{fmt(a.lifetime_minutes)}</span
-									>
+									<span class="font-mono text-[12px] text-ink-muted">{fmt(a.total_minutes)}</span>
 								{/if}
 								<span class="justify-self-end">
 									<span
@@ -439,8 +437,14 @@
 	</div>
 </div>
 
-{#if openAlbum}
-	<AlbumDetail album={openAlbum} onclose={close} onartist={openArtist} />
+{#if openId}
+	<AlbumDetailById
+		id={openId}
+		initial={data.albums.find((a) => a.id === openId)}
+		onclose={close}
+		onartist={openArtist}
+		onswitch={open}
+	/>
 {/if}
 {#if openArtistId}
 	<ArtistDetail id={openArtistId} onclose={() => (openArtistId = null)} onalbum={albumFromArtist} />

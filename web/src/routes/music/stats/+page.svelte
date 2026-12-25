@@ -319,6 +319,7 @@
 	<AlbumDetailById
 		id={openAlbum}
 		onclose={() => (openAlbum = null)}
+		onswitch={(id) => (openAlbum = id)}
 		onartist={(id) => {
 			openAlbum = null;
 			openArtist = id;

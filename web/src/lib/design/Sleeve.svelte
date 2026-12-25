@@ -20,8 +20,9 @@
 	const mark = $derived(markFor(album));
 	const c2 = $derived(accents(album)[1]);
 
-	let broken = $state(false);
-	const showArt = $derived(!!cover && !broken);
+	// remembered per URL, so a new cover gets its own chance to load
+	let broken = $state<string | null>(null);
+	const showArt = $derived(!!cover && broken !== cover);
 </script>
 
 <div
@@ -34,7 +35,7 @@
 			{alt}
 			class="absolute inset-0 h-full w-full object-cover"
 			loading="lazy"
-			onerror={() => (broken = true)}
+			onerror={() => (broken = cover)}
 		/>
 	{:else if mark === 'circle'}
 		<span

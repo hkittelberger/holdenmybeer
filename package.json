@@ -12,6 +12,7 @@
     "import:history": "node --experimental-strip-types --env-file=.env scripts/import-history.ts",
     "metadata:resolve": "node --experimental-strip-types --env-file=.env scripts/resolve-metadata.ts",
     "colors:extract": "node --experimental-strip-types --env-file=.env scripts/extract-cover-colors.ts",
+    "test:songs": "npm run build && node --experimental-strip-types --test tests/*.test.ts",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "dependencies": {

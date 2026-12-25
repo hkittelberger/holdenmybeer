@@ -9,6 +9,7 @@ import {
 	setShowcase,
 	upsertAlbum
 } from '$lib/server/catalogue-write';
+import { loadDecisions, loadReviews } from '$lib/server/song-decisions';
 import type { AlbumFull } from '$lib/spotify-types';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -82,13 +83,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		);
 		const settingsQ = pool.query<{ key: string; value: string }>(`select key, value from settings`);
 
-		const [albumsR, tracksR, yearsR, playlistsR, settingsR] = await Promise.all([
-			albumsQ,
-			tracksQ,
-			yearsQ,
-			playlistsQ,
-			settingsQ
-		]);
+		const [albumsR, tracksR, yearsR, playlistsR, settingsR, reviews, decisions] = await Promise.all(
+			[albumsQ, tracksQ, yearsQ, playlistsQ, settingsQ, loadReviews(pool), loadDecisions(pool)]
+		);
 
 		const byAlbum = new Map<string, RatedTrack[]>();
 		for (const t of tracksR.rows) {
@@ -129,6 +126,8 @@ export const load: PageServerLoad = async ({ cookies }) => {
 
 		return {
 			ratedAlbums,
+			reviews,
+			decisions,
 			years,
 			playlists: years.map((year) => ({ year, url: playlists.get(year) ?? '' })),
 			spotifyProfileUrl: settings.get('spotify_profile_url') ?? ''

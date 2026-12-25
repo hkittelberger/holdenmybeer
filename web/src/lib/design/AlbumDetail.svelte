@@ -7,16 +7,31 @@
 	let {
 		album,
 		onclose,
-		onartist
+		onartist,
+		onedition,
+		switching = null,
+		switchFailed = false
 	}: {
 		album: CatalogueAlbum;
 		onclose: () => void;
 		/** open the album artist's detail (the popup swaps to it) */
 		onartist?: (artistId: string) => void;
+		/** show another edition in this same panel */
+		onedition?: (albumId: string) => void;
+		/** the edition being loaded, if any */
+		switching?: string | null;
+		switchFailed?: boolean;
 	} = $props();
 
 	const [c1, c2] = $derived(accents(album));
 	const maxPct = $derived(Math.max(1, ...album.tracks.map((t) => t.pct)));
+	const ratedEdition = $derived(
+		album.rating == null ? album.editions.find((e) => e.rating != null) : undefined
+	);
+	/** the real position while some tracks are still missing from the list */
+	const trackNo = (t: CatalogueAlbum['tracks'][number], i: number) =>
+		(album.tracks.length < album.total_tracks && t.track_number) || i + 1;
+	const hasExclusive = $derived(album.tracks.some((t) => t.exclusive));
 	const topThree = $derived(
 		album.top_songs
 			.map((uri) => album.tracks.find((t) => t.uri === uri))
@@ -110,7 +125,11 @@
 							<span
 								class="u-caps pb-1 font-mono text-[10px] leading-tight tracking-[0.12em] text-white/45"
 							>
-								In the listening record, not the index
+								{#if ratedEdition}
+									{ratedEdition.label} edition is rated {rate(ratedEdition.rating ?? 0)}
+								{:else}
+									In the listening record, not the index
+								{/if}
 							</span>
 						{:else}
 							<span class="font-mono text-[clamp(28px,8vw,40px)] leading-none font-medium">
@@ -125,6 +144,34 @@
 					</div>
 				</div>
 			</div>
+
+			{#if onedition && album.editions.length}
+				<div class="mt-5">
+					<div
+						role="group"
+						aria-label="Edition"
+						aria-busy={switching !== null}
+						class="flex flex-wrap gap-1.5"
+					>
+						{#each album.editions as e (e.id)}
+							<button
+								type="button"
+								onclick={() => onedition(e.id)}
+								aria-pressed={e.id === (switching ?? album.id)}
+								class="min-h-9 max-w-full truncate rounded-[2px] border px-3 py-1 font-mono text-[11px] tracking-[0.04em] transition-colors duration-150 {e.id ===
+								(switching ?? album.id)
+									? 'border-copper-light bg-copper-light/12 text-copper-light'
+									: 'border-white/20 text-white/60 hover:border-copper-light/60 hover:text-copper-light'}"
+							>
+								{e.label}
+							</button>
+						{/each}
+					</div>
+					<p role="status" class="text-[12px] text-white/70 {switchFailed ? 'mt-2' : ''}">
+						{switchFailed ? "Couldn't load that edition. Try again." : ''}
+					</p>
+				</div>
+			{/if}
 
 			{#if album.badges.length}
 				<div class="mt-5 flex flex-wrap gap-2">
@@ -154,8 +201,15 @@
 					{@render fact('First listened', dateLong(album.first_listened))}
 					{@render fact('Length', (album.length_estimated ? '≈ ' : '') + mmss(album.length_ms))}
 				</div>
-				<div class="grid grid-cols-2 gap-px">
+				<div
+					class="grid gap-px {album.total_minutes > album.lifetime_minutes
+						? 'grid-cols-3'
+						: 'grid-cols-2'}"
+				>
 					{@render fact('Lifetime minutes', fmt(album.lifetime_minutes))}
+					{#if album.total_minutes > album.lifetime_minutes}
+						{@render fact('With shared songs', fmt(album.total_minutes))}
+					{/if}
 					{@render fact('Full plays ≈', fmt(album.plays))}
 				</div>
 			</div>
@@ -194,9 +248,16 @@
 					{#each album.tracks as t, i (t.uri)}
 						<li class="flex items-center gap-3">
 							<span class="w-5 font-mono text-[11px] text-white/30"
-								>{String(i + 1).padStart(2, '0')}</span
+								>{String(trackNo(t, i)).padStart(2, '0')}</span
 							>
-							<span class="w-[34%] shrink-0 truncate text-[13px]">{t.name}</span>
+							<span class="flex w-[34%] shrink-0 items-center gap-1.5 text-[13px]">
+								<span class="truncate">{t.name}</span>
+								{#if t.exclusive}
+									<span aria-hidden="true" class="size-1 shrink-0 rounded-full bg-copper-light"
+									></span>
+									<span class="sr-only">(only on this edition)</span>
+								{/if}
+							</span>
 							<span class="relative h-2 flex-1 overflow-hidden rounded-full bg-white/10">
 								<span
 									class="absolute inset-y-0 left-0 rounded-full"
@@ -216,6 +277,18 @@
 						</li>
 					{/each}
 				</ul>
+				{#if hasExclusive}
+					<p aria-hidden="true" class="mt-3 flex items-center gap-2 text-[12px] text-white/50">
+						<span class="size-1 rounded-full bg-copper-light"></span>
+						Only on this edition
+					</p>
+				{/if}
+				{#if album.tracks.length < album.total_tracks}
+					<p class="mt-3 text-[12px] text-white/50">
+						{album.tracks.length} of {album.total_tracks} tracks so far. The rest fill in as the catalogue
+						metadata resolves.
+					</p>
+				{/if}
 			{/if}
 
 			{#if album.review_notes}

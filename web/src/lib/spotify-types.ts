@@ -21,6 +21,9 @@ export interface SpotifyTrackLite {
 	duration_ms: number;
 	track_number: number | null;
 	disc_number: number | null;
+	/** The track's own lead artist, which can differ from the album's.
+	 *  Absent when the form was filled from our own tables. */
+	artist?: { id: string; uri: string; name: string } | null;
 }
 
 export interface AlbumFull extends AlbumSearchHit {

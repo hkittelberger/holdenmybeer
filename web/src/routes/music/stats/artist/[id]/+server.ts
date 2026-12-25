@@ -107,15 +107,26 @@ export const GET: RequestHandler = async ({ params, url }) => {
 				cover_url: string | null;
 				plays: string;
 			}>(
-				`select p.track_uri as uri, coalesce(t.name, max(p.track_name)) as name,
-					al.name as album, al.cover_url, count(*)::text as plays
-				 from plays p
-				 join track_artists ta on ta.track_uri = p.track_uri and ta.role = 'primary'
-				 left join tracks t on t.uri = p.track_uri
-				 left join albums al on al.id = t.album_id
-				 where ta.artist_id = $1 and ${COUNTED}
-				 group by p.track_uri, t.name, al.name, al.cover_url
-				 order by count(*) desc limit 8`,
+				// one row per song; only versions this artist leads count, so the
+				// rows add up to the artist's own minutes
+				`with top as (
+					select coalesce(t.song_key, p.track_uri) as uri, max(p.track_name) as played_as,
+						count(*) as plays
+					from plays p
+					join track_artists ta on ta.track_uri = p.track_uri and ta.role = 'primary'
+					join tracks t on t.uri = p.track_uri
+					where ta.artist_id = $1 and ${COUNTED}
+					group by 1
+					order by count(*) desc, 1
+					limit 8
+				 )
+				 select top.uri, coalesce(s.name, nullif(k.name, ''), top.played_as) as name,
+					al.name as album, al.cover_url, top.plays::text as plays
+				 from top
+				 left join tracks k on k.uri = top.uri
+				 left join songs s on s.song_key = top.uri
+				 left join albums al on al.id = coalesce(s.home_album_id, k.album_id)
+				 order by top.plays desc, top.uri`,
 				[id]
 			),
 			pool.query<{

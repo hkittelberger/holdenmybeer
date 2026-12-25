@@ -39,7 +39,7 @@ below.
 ├── src/                     the hourly logger  →  GitHub Actions
 │   ├── index.ts                 poll recently-played, insert plays, upsert metadata
 │   ├── resolve-metadata-cron.ts budgeted Spotify catalogue backfill (drip)
-│   ├── build-rollups.ts         rebuild the 4 stats rollup tables from `plays`
+│   ├── build-rollups.ts         regroup songs, then rebuild the 4 stats rollup tables
 │   ├── lib/live-metadata.ts     artists/albums/tracks upsert from a play's raw JSON
 │   └── lib/spotify.ts           Spotify Client-Credentials API helper (Node)
 │
@@ -105,7 +105,7 @@ First-time / new machine: `npx wrangler login`. Secrets:
 | `/music` | **Album ranking / catalogue** — Top-5 carousel, sortable/filterable table, per-album detail popup (badges, track-time breakdown, review) |
 | `/music/stats` | **Listening stats** — minutes by year, top artists/albums/songs, listening heatmap, discovery-rate chart, per-year playlist; artist detail modal |
 | `/music/admin` | password gate (shared password, HMAC-signed httpOnly cookie) |
-| `/music/admin/edit` | curator tools — add/edit a rating (Spotify search autofill), reorder the Top-5 carousel, set per-year playlist links + Spotify profile URL |
+| `/music/admin/edit` | curator tools — add/edit a rating (Spotify search autofill), reorder the Top-5 carousel, set per-year playlist links + Spotify profile URL, review and merge songs, link album editions |
 
 Server code worth knowing:
 - `src/lib/server/db.ts` — `q()` for one-shot queries, `withPool()` for
@@ -144,7 +144,7 @@ default 120) of `/v1/tracks/{id}` + `/v1/artists/{id}` calls per hourly run,
 - stops cleanly on a `QUOTA_EXCEEDED` lock or an 8-minute wall-clock
   deadline and resumes next hour (queue = `tracks.uri IS NULL`);
 - writes what happened into `status.json` → `metadata`:
-  `{ ok, quotaHit, spent, tracks:{resolved,notFound,remaining},
+  `{ ok, quotaHit, spent, tracks:{resolved,notFound,remaining}, tracklists,
   artists:{resolved,remaining}, note }`;
 - only writes the same Spotify-id-keyed rows the live path already writes —
   nothing to reconcile.
@@ -197,7 +197,9 @@ psql "$DATABASE_URL" -f migrations/0XX_name.sql
   rollup tables · `006` sets `search_path` on the role · `007` rating scale
   (0–10, half steps) + cover-colour columns · `008` track/disc numbers ·
   `009` album totals · `010` settings + per-year playlists · `011` playlist
-  track snapshots.
+  track snapshots · `015` song merging and album editions (013
+  and 014 were used by reverted work). After `015`, run
+  `select rebuild_songs();` once.
 
 ### Tables at a glance
 
@@ -205,10 +207,56 @@ psql "$DATABASE_URL" -f migrations/0XX_name.sql
 `tracks` `track_artists` (metadata) · `album_ratings` (curator input:
 rating, date, top-3 songs, review, Top-5 slot) · `settings`
 `year_playlists` `year_playlist_tracks` · rollups: `daily_minutes`
-`monthly_artist_minutes` `yearly_album_minutes` `monthly_discovery`.
+`monthly_artist_minutes` `yearly_album_minutes` `monthly_discovery` · song
+merging: `songs` `song_reviews` (derived) `song_overrides`
+`edition_overrides` (your decisions).
 
 Counted-play rule everywhere: `source = 'live' OR ms_played >= 30000`.
 All time bucketing is **America/New_York**.
+
+### Song merging and album editions
+
+The same song counts once, whichever release it was played from. `plays` is
+never changed: merging only changes how plays are grouped. All the rules live
+in one database function, `rebuild_songs()` (migration `015`), which the hourly
+job calls before the rollups and the admin page calls after every decision.
+
+| Where | What |
+|---|---|
+| `tracks.song_key` | the song a track belongs to (derived) |
+| `songs` | one row per song: name, artist and its one home album (derived) |
+| `albums.canonical_id` | the release that stands for the album when there are copies (derived) |
+| `albums.family_key` | the base edition (derived) |
+| `song_reviews` | uncertain matches waiting for a decision (derived) |
+| `song_overrides`, `edition_overrides` | manual decisions; the only rows here that can't be rebuilt |
+
+**When two tracks merge by themselves:** same lead artist, same title (ignoring
+case, punctuation, and remaster and guest tags), same guest credits, and
+lengths within 2 seconds. "Live", "Remix" and "Taylor's Version" are part of
+the title, so those stay separate. Same title but a different length, different
+guest credits, or a common title such as "Intro" goes to the review list.
+
+**Albums:** two releases with the same name and nearly the same tracks are one
+album, shown as the rated copy, otherwise the later one. A deluxe or director's
+cut is a separate edition, credited only with the songs the base doesn't have.
+Every song has one home album, and all its minutes go there.
+
+**Undoing a merge:** at `/music/admin/edit`,
+
+- find the song under **Merged songs** and choose **Split these two**, or with
+  more than two versions, **Remove from this song** on the one that doesn't
+  belong. It won't merge again by itself.
+- under **Your decisions**, **Undo** returns a manual decision to automatic
+  matching.
+
+Popups and Top Songs follow right away, apart from a few minutes of caching. The
+charts and Top Albums update on the next hourly run.
+
+To undo everything by hand: `delete from song_overrides; delete from
+edition_overrides; select rebuild_songs();`
+
+`npm run test:songs` tests all of this against scratch databases on the local
+Docker Postgres.
 
 ### Keeping metadata fresh
 

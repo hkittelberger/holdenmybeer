@@ -1,0 +1,158 @@
+/** The ranking list and album popup numbers, against a scratch database on the local Docker Postgres. */
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { after, before, beforeEach, test } from "node:test";
+import pg from "pg";
+
+// The site's own module. It has its own type check in web/, so its path is kept
+// out of this one's sight.
+const module: string = "../web/src/lib/server/album-detail.ts";
+const { loadAlbums } = await import(module);
+
+const SERVER = "postgresql://postgres:postgres@localhost:5432";
+const DB = "album_detail_test";
+let db: pg.Pool;
+
+before(async () => {
+  const admin = new pg.Client({ connectionString: `${SERVER}/postgres` });
+  await admin.connect();
+  await admin.query(`drop database if exists ${DB} with (force)`);
+  await admin.query(`create database ${DB} template template0 lc_collate 'C.UTF-8' lc_ctype 'C.UTF-8'`);
+  await admin.end();
+  db = new pg.Pool({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
+  for (const f of readdirSync("migrations").sort())
+    if (!f.startsWith("006")) await db.query(readFileSync(`migrations/${f}`, "utf8"));
+});
+after(() => db.end());
+beforeEach(async () => {
+  await db.query("truncate plays, track_artists, tracks, albums, artists, album_ratings, songs, edition_overrides cascade");
+  await db.query("insert into artists (id, uri, name) values ('A', 'A', 'A')");
+});
+
+const album = async (id: string, name: string, date: string, tracks: [uri: string, title: string][], total = tracks.length) => {
+  await db.query(
+    `insert into albums (id, uri, name, release_date, primary_artist_id, total_tracks, album_type)
+     values ($1, $1, $2, $3, 'A', $4, $5)`,
+    [id, name, date, total, total > 1 ? "album" : "single"],
+  );
+  for (const [i, [uri, title]] of tracks.entries()) {
+    await db.query(
+      `insert into tracks (uri, id, name, album_id, duration_ms, disc_number, track_number) values ($1, $1, $2, $3, 180000, 1, $4)`,
+      [uri, title, id, i + 1],
+    );
+    await db.query("insert into track_artists values ($1, 'A')", [uri]);
+  }
+};
+const play = (uri: string, n: number, at = "2020-06-10T12:00:00Z") =>
+  db.query(
+    `insert into plays (track_uri, track_name, played_at, ms_played, source)
+     select $1, $1, $3::timestamptz + i * interval '1 minute', 60000, 'export' from generate_series(1, $2::int) i`,
+    [uri, n, at],
+  );
+const rate = (id: string, rating: number, top: string[] = []) =>
+  db.query("insert into album_ratings (album_id, rating, date_rated, top_songs) values ($1, $2, '2024-01-01', $3)", [id, rating, top]);
+const regroup = () => db.query("select rebuild_songs()");
+const one = async (id: string) => (await loadAlbums(db, id))[0];
+
+const SONGS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"];
+/** The brief's example: original 1,000 minutes, 200 more on songs only the deluxe has. */
+async function example(): Promise<void> {
+  await album("single", "One", "2020-01-01", [["s1", "One"]]);
+  await album("lp", "Record", "2020-05-01", SONGS.map((s, i) => [`o${i + 1}`, s]));
+  await album("dx", "Record (Deluxe)", "2021-05-01", [...SONGS, "Bonus", "Extra"].map((s, i) => [`d${i + 1}`, s]));
+  await play("s1", 100, "2020-01-10T12:00:00Z");
+  await play("o1", 300, "2020-06-10T12:00:00Z");
+  await play("d2", 600, "2021-06-10T12:00:00Z");
+  await play("d9", 200, "2021-07-10T12:00:00Z");
+}
+
+test("a rated original shows 1,000, and nothing extra", async () => {
+  await example();
+  await rate("lp", 8);
+  await regroup();
+  const [a, ...rest] = await loadAlbums(db);
+  assert.equal(rest.length, 0);
+  assert.equal(a.total_minutes, 1000);
+  assert.equal(a.lifetime_minutes, 1000);
+  assert.equal(a.tracks[0].plays, 400); // single + album
+  assert.ok(a.tracks.every((t: { exclusive: boolean }) => !t.exclusive));
+  assert.deepEqual(a.badges, ["Top album of 2024"]);
+});
+
+test("a rated deluxe ranks with 1,200 and keeps 200 of its own", async () => {
+  await example();
+  await rate("dx", 9);
+  await regroup();
+  const [a] = await loadAlbums(db);
+  assert.equal(a.total_minutes, 1200);
+  assert.equal(a.lifetime_minutes, 200);
+  assert.equal(a.tracks.length, 10);
+  assert.equal(a.plays, 40); // 1,200 minutes over a 30 minute album
+  assert.deepEqual(a.tracks.filter((t: { exclusive: boolean }) => t.exclusive).map((t: { name: string }) => t.name), ["Bonus", "Extra"]);
+  assert.deepEqual(a, await one("dx")); // ranking page and popup agree
+});
+
+test("an unrated edition is offered with the rated one", async () => {
+  await example();
+  await rate("lp", 8);
+  await regroup();
+  const a = await one("dx");
+  assert.equal(a.rating, null);
+  assert.deepEqual(a.editions, [
+    { id: "lp", label: "Original", rating: 8 },
+    { id: "dx", label: "Deluxe", rating: null },
+  ]);
+});
+
+test("first listened: this album's own first play, else the songs' earliest", async () => {
+  await example();
+  await regroup();
+  assert.equal((await one("lp")).first_listened, "2020-06-10");
+  assert.equal((await one("dx")).first_listened, "2021-06-10");
+  await db.query("delete from plays where track_uri like 'o%'");
+  assert.equal((await one("lp")).first_listened, "2020-01-10");
+});
+
+test("an edition with the same songs is hidden unless it is rated", async () => {
+  const songs = (p: string): [string, string][] => SONGS.map((s, i) => [`${p}${i}`, s]);
+  await album("lp", "Record", "2020-05-01", songs("o"));
+  await album("an", "Record (Anniversary Edition)", "2022-05-01", songs("a"));
+  await play("o1", 5);
+  await regroup();
+  assert.deepEqual((await one("lp")).editions, []);
+  await rate("an", 7);
+  await regroup();
+  assert.equal((await one("lp")).editions.length, 2);
+});
+
+test("exclusive marks wait until the other tracklist is complete", async () => {
+  await example();
+  await db.query("delete from track_artists where track_uri = 'o8'");
+  await db.query("delete from tracks where uri = 'o8'");
+  await regroup();
+  const a = await one("dx");
+  assert.ok(a.tracks.every((t: { exclusive: boolean }) => !t.exclusive));
+});
+
+test("copies: any copy's id opens the album, and its picks follow the song", async () => {
+  const songs = (p: string): [string, string][] => SONGS.map((s, i) => [`${p}${i}`, s]);
+  await album("c1", "Record", "2020-05-01", songs("o"));
+  await album("c2", "Record", "2020-06-01", songs("n"));
+  await play("o0", 10);
+  await play("n0", 5);
+  await rate("c1", 8, ["n0"]);
+  await regroup();
+  const a = await one("c2");
+  assert.equal(a.id, "c1");
+  assert.equal(a.tracks[0].plays, 15);
+  assert.deepEqual(a.top_songs, ["o0"]);
+  assert.deepEqual(a.editions, []);
+});
+
+test("before the first grouping everything still loads; unknown id finds nothing", async () => {
+  await example();
+  await rate("lp", 8);
+  assert.equal((await loadAlbums(db))[0].total_minutes, 300);
+  assert.equal((await one("dx")).total_minutes, 800);
+  assert.deepEqual(await loadAlbums(db, "nope"), []);
+});
