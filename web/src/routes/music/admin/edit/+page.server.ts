@@ -2,71 +2,23 @@ import { fail, redirect } from '@sveltejs/kit';
 import { COOKIE_NAME, tokenValid } from '$lib/server/auth';
 import { withPool } from '$lib/server/db';
 import { savePlaylists, saveSetting, upsertAlbum } from '$lib/server/catalogue-write';
-import { deleteRating, saveRating, setShowcase } from '$lib/server/reviews';
+import {
+	ReviewConflict,
+	ReviewError,
+	deleteReview,
+	loadReviewRecords,
+	regroupIfNew,
+	saveReview,
+	setShowcase
+} from '$lib/server/reviews';
 import { loadDecisions, loadReviews } from '$lib/server/song-decisions';
 import type { AlbumFull } from '$lib/spotify-types';
 import type { Actions, PageServerLoad } from './$types';
-
-export interface RatedTrack {
-	uri: string;
-	name: string;
-	track_number: number | null;
-	disc_number: number | null;
-}
-export interface RatedAlbum {
-	id: string;
-	name: string;
-	artist: string;
-	cover_url: string | null;
-	accent_1: string | null;
-	accent_2: string | null;
-	rating: number;
-	date_rated: string | null;
-	review_notes: string | null;
-	showcase_rank: number | null;
-	top_songs: string[];
-	tracks: RatedTrack[];
-}
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	if (!(await tokenValid(cookies.get(COOKIE_NAME)))) throw redirect(303, '/music/admin');
 
 	return withPool(async (pool) => {
-		const albumsQ = pool.query<{
-			id: string;
-			name: string;
-			artist: string | null;
-			cover_url: string | null;
-			accent_1: string | null;
-			accent_2: string | null;
-			rating: string;
-			date_rated: string | null;
-			review_notes: string | null;
-			showcase_rank: number | null;
-			top_songs: string[] | null;
-		}>(`
-			select al.id, al.name, ar.name as artist, al.cover_url, al.accent_1, al.accent_2,
-				r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
-				r.review_notes, r.showcase_rank, r.top_songs
-			from reviews r
-			join review_albums ra on ra.review_id = r.id and ra.role = 'lead'
-			join albums al on al.id = ra.album_id
-			left join artists ar on ar.id = al.primary_artist_id
-			order by r.rating desc, al.name
-		`);
-
-		const tracksQ = pool.query<{
-			album_id: string;
-			uri: string;
-			name: string;
-			track_number: number | null;
-			disc_number: number | null;
-		}>(`
-			select t.album_id, t.uri, t.name, t.track_number, t.disc_number
-			from tracks t
-			join review_albums ra on ra.album_id = t.album_id
-		`);
-
 		const yearsQ = pool.query<{ year: number }>(`
 			select distinct extract(year from day)::int as year from daily_minutes
 			union
@@ -78,40 +30,14 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		);
 		const settingsQ = pool.query<{ key: string; value: string }>(`select key, value from settings`);
 
-		const [albumsR, tracksR, yearsR, playlistsR, settingsR, reviews, decisions] = await Promise.all(
-			[albumsQ, tracksQ, yearsQ, playlistsQ, settingsQ, loadReviews(pool), loadDecisions(pool)]
-		);
-
-		const byAlbum = new Map<string, RatedTrack[]>();
-		for (const t of tracksR.rows) {
-			const arr = byAlbum.get(t.album_id) ?? [];
-			arr.push({
-				uri: t.uri,
-				name: t.name,
-				track_number: t.track_number,
-				disc_number: t.disc_number
-			});
-			byAlbum.set(t.album_id, arr);
-		}
-
-		const ratedAlbums: RatedAlbum[] = albumsR.rows.map((a) => ({
-			id: a.id,
-			name: a.name,
-			artist: a.artist ?? '—',
-			cover_url: a.cover_url,
-			accent_1: a.accent_1,
-			accent_2: a.accent_2,
-			rating: Number(a.rating),
-			date_rated: a.date_rated,
-			review_notes: a.review_notes,
-			showcase_rank: a.showcase_rank,
-			top_songs: a.top_songs ?? [],
-			tracks: (byAlbum.get(a.id) ?? []).sort(
-				(x, y) =>
-					(x.disc_number ?? 1) - (y.disc_number ?? 1) ||
-					(x.track_number ?? 999) - (y.track_number ?? 999)
-			)
-		}));
+		const [records, yearsR, playlistsR, settingsR, reviews, decisions] = await Promise.all([
+			loadReviewRecords(pool),
+			yearsQ,
+			playlistsQ,
+			settingsQ,
+			loadReviews(pool),
+			loadDecisions(pool)
+		]);
 
 		const playlists = new Map(playlistsR.rows.map((p) => [p.year, p.spotify_url]));
 		const settings = new Map(settingsR.rows.map((s) => [s.key, s.value]));
@@ -120,7 +46,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		if (!years.length) years.push(nowYear);
 
 		return {
-			ratedAlbums,
+			records,
 			reviews,
 			decisions,
 			years,
@@ -135,13 +61,28 @@ const asDate = (v: FormDataEntryValue | null): string | null => {
 	return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
 };
 
+/** A JSON list from a hidden field; anything unreadable is an empty list. */
+const asList = <T>(v: FormDataEntryValue | null, ok: (x: unknown) => x is T): T[] => {
+	try {
+		const list = JSON.parse(String(v ?? '[]'));
+		return Array.isArray(list) ? list.filter(ok) : [];
+	} catch {
+		return [];
+	}
+};
+const isId = (x: unknown): x is number => Number.isInteger(x);
+const isText = (x: unknown): x is string => typeof x === 'string' && x !== '';
+const isAlbum = (x: unknown): x is AlbumFull => isText((x as AlbumFull | null)?.id);
+
 export const actions: Actions = {
 	saveRating: async ({ request, cookies }) => {
 		if (!(await tokenValid(cookies.get(COOKIE_NAME)))) return fail(401, { error: 'Locked.' });
 		const form = await request.formData();
 
-		const albumId = String(form.get('album_id') ?? '').trim();
-		if (!albumId) return fail(400, { scope: 'rating', error: 'Pick an album first.' });
+		const lead = String(form.get('lead') ?? '').trim();
+		if (!lead) return fail(400, { scope: 'rating', error: 'Pick an album first.' });
+		const back = String(form.get('back') ?? '').trim() || null;
+		const editions = asList(form.get('editions'), isText);
 
 		const rating = Number(form.get('rating'));
 		if (!(rating >= 0 && rating <= 10) || rating * 2 !== Math.floor(rating * 2)) {
@@ -155,35 +96,47 @@ export const actions: Actions = {
 			.map((k) => String(form.get(k) ?? '').trim())
 			.filter(Boolean);
 
-		const albumJson = String(form.get('album_json') ?? '');
-
 		try {
-			await withPool(async (pool) => {
-				if (albumJson) {
-					const album = JSON.parse(albumJson) as AlbumFull;
-					if (album?.id === albumId) await upsertAlbum(pool, album);
+			return await withPool(async (pool) => {
+				for (const album of asList(form.get('albums_json'), isAlbum))
+					if (album.id === lead || album.id === back) await upsertAlbum(pool, album);
+				await regroupIfNew(pool, [lead, ...(back ? [back] : [])]);
+				try {
+					await saveReview(pool, {
+						review_id: Number(form.get('review_id')) || null,
+						lead,
+						back,
+						editions,
+						replace: asList(form.get('replace'), isId),
+						rating,
+						date_rated: asDate(form.get('date_rated')),
+						top_songs: topSongs,
+						review_notes: notes || null
+					});
+				} catch (e) {
+					if (e instanceof ReviewConflict)
+						return fail(409, {
+							scope: 'rating',
+							error: e.message,
+							conflicts: await loadReviewRecords(pool, e.reviews)
+						});
+					if (e instanceof ReviewError) return fail(400, { scope: 'rating', error: e.message });
+					throw e;
 				}
-				await saveRating(pool, {
-					album_id: albumId,
-					rating,
-					date_rated: asDate(form.get('date_rated')),
-					top_songs: topSongs,
-					review_notes: notes || null
-				});
+				return { scope: 'rating', saved: true };
 			});
 		} catch (e) {
 			return fail(500, { scope: 'rating', error: `Save failed: ${(e as Error).message}` });
 		}
-		return { scope: 'rating', saved: true };
 	},
 
 	deleteRating: async ({ request, cookies }) => {
 		if (!(await tokenValid(cookies.get(COOKIE_NAME)))) return fail(401, { error: 'Locked.' });
 		const form = await request.formData();
-		const albumId = String(form.get('album_id') ?? '').trim();
-		if (!albumId) return fail(400, { scope: 'rating', error: 'No album.' });
+		const reviewId = Number(form.get('review_id'));
+		if (!reviewId) return fail(400, { scope: 'rating', error: 'No review.' });
 		try {
-			await withPool((pool) => deleteRating(pool, albumId));
+			await withPool((pool) => deleteReview(pool, reviewId));
 		} catch (e) {
 			return fail(500, { scope: 'rating', error: `Delete failed: ${(e as Error).message}` });
 		}
@@ -193,9 +146,9 @@ export const actions: Actions = {
 	saveWheel: async ({ request, cookies }) => {
 		if (!(await tokenValid(cookies.get(COOKIE_NAME)))) return fail(401, { error: 'Locked.' });
 		const form = await request.formData();
-		const ordered: string[] = [];
+		const ordered: number[] = [];
 		for (let i = 0; i < 5; i++) {
-			const id = String(form.get(`slot${i}`) ?? '').trim();
+			const id = Number(form.get(`slot${i}`));
 			if (id && !ordered.includes(id)) ordered.push(id);
 		}
 		try {

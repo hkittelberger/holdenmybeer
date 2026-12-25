@@ -1,11 +1,11 @@
 /** Migration 016 and the review writes, against a scratch database on the local Docker Postgres. */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { after, before, test } from "node:test";
+import { after, before, beforeEach, describe, test } from "node:test";
 import pg from "pg";
 
 const module: string = "../web/src/lib/server/reviews.ts";
-const { saveRating, deleteRating, setShowcase } = await import(module);
+const { ReviewConflict, ReviewError, saveReview, deleteReview, setShowcase, loadReviewOf, loadReviewRecords, regroupIfNew } = await import(module);
 
 const SERVER = "postgresql://postgres:postgres@localhost:5432";
 const DB = "reviews_test";
@@ -46,43 +46,140 @@ test("the migration copies every field and leaves the originals alone", async ()
   const { rows } = await db.query("select prosrc from pg_proc where proname = 'rebuild_songs'");
   assert.doesNotMatch(rows[0].prosrc, /album_ratings/);
   await db.query("select rebuild_songs()");
+  await saveReview(db, { ...BASE, review_id: await idOf("a"), lead: "a", back: "d" });
+  await deleteReview(db, await idOf("b"));
+  assert.deepEqual(await originals(), was); // saving and deleting leave them alone too
 });
 
-test("saving files a new review, then edits it and keeps its Top 5 slot", async () => {
-  const input = { album_id: "d", rating: 7, date_rated: "2024-03-04", top_songs: ["x"], review_notes: "First" };
-  await saveRating(db, input);
-  await saveRating(db, { ...input, album_id: "a", rating: 8.5 });
-  await saveRating(db, { ...input, rating: 6.5, review_notes: null });
-  const d = await review("d");
-  assert.deepEqual([d.rating, d.top_songs, d.review_notes, d.showcase_rank], ["6.5", ["x"], null, null]);
-  const a = await review("a");
-  assert.deepEqual([a.rating, a.showcase_rank], ["8.5", 2]);
-  assert.equal((await copied()).length, 4);
-});
+const BASE = { review_id: null, back: null, editions: [], replace: [], rating: 8, date_rated: "2024-03-04", top_songs: [], review_notes: null };
+const save = (over: object) => saveReview(db, { ...BASE, ...over });
+const idOf = async (album: string): Promise<number> => (await review(album))?.id;
+const links = async (album: string) =>
+  (await db.query("select album_id || ':' || role as l from review_albums where review_id = (select review_id from review_albums where album_id = $1) order by position", [album])).rows.map((r) => r.l).join(" ");
+const count = async () => (await db.query("select count(*)::int as n from reviews")).rows[0].n;
 
-test("a save that fails leaves nothing behind", async () => {
-  const input = { album_id: "e", rating: 7, date_rated: null, top_songs: [], review_notes: null };
-  await assert.rejects(saveRating(db, { ...input, album_id: "missing" }));
-  await assert.rejects(saveRating(db, { ...input, rating: 7.3 }));
-  assert.equal((await db.query("select count(*)::int as n from reviews")).rows[0].n, 4);
-});
+describe("saving", () => {
+  // mez and hyp are a pair, hyp2 another release of hyp, mezdx a deluxe of mez
+  const album = async (id: string, name: string, titles: string[]) => {
+    await db.query("insert into albums (id, uri, name, primary_artist_id, total_tracks, album_type, release_date) values ($1, $1, $2, 'S', $3, 'album', '2005-01-01')", [id, name, titles.length]);
+    for (const [i, t] of titles.entries()) {
+      await db.query("insert into tracks (uri, id, name, album_id, duration_ms, disc_number, track_number) values ($1, $1, $2, $3, 180000, 1, $4)", [`${id}-${i}`, t, id, i + 1]);
+      await db.query("insert into track_artists values ($1, 'S')", [`${id}-${i}`]);
+    }
+  };
+  const titles = (p: string) => Array.from({ length: 6 }, (_, i) => `${p} ${i}`);
+  beforeEach(async () => {
+    await db.query("truncate album_ratings, reviews, review_albums, tracks, track_artists, albums, artists, songs, edition_overrides cascade");
+    await db.query("insert into artists (id, uri, name) values ('S', 'S', 'S')");
+    await album("mez", "Mezmerize", titles("M"));
+    await album("mezdx", "Mezmerize (Deluxe)", [...titles("M"), "Bonus"]);
+    await album("hyp", "Hypnotize", titles("H"));
+    await album("hyp2", "Hypnotize", titles("H"));
+    await album("other", "Other", titles("O"));
+    await db.query("select rebuild_songs()");
+  });
 
-test("an album of a package opens, saves and deletes the shared review", async () => {
-  await db.query("insert into review_albums select 'e', review_id, 1, 'package' from review_albums where album_id = 'd'");
-  await saveRating(db, { album_id: "e", rating: 9, date_rated: null, top_songs: [], review_notes: "Both" });
-  assert.equal((await review("d")).rating, "9.0");
-  await setShowcase(db, ["c", "e", "a"]);
-  assert.deepEqual(await ranks(), ["c", "d", "a"]);
-  await deleteRating(db, "e");
-  assert.equal(await review("d"), undefined);
-  assert.deepEqual(await ranks(), ["c", "a"]);
-});
+  test("files a review, then edits it and keeps its Top 5 slot", async () => {
+    await save({ lead: "mez", review_notes: "First" });
+    const id = await idOf("mez");
+    await setShowcase(db, [id]);
+    await save({ review_id: id, lead: "mez", rating: 6.5 });
+    const r = await review("mez");
+    assert.deepEqual([r.id, r.rating, r.review_notes, r.showcase_rank], [id, "6.5", null, 1]);
+  });
 
-test("none of this touched album_ratings", async () => {
-  const { rows } = await db.query("select album_id, rating::text, showcase_rank from album_ratings order by album_id");
-  assert.deepEqual(rows, [
-    { album_id: "a", rating: "9.5", showcase_rank: 2 },
-    { album_id: "b", rating: "0.0", showcase_rank: 1 },
-    { album_id: "c", rating: "10.0", showcase_rank: null },
-  ]);
+  test("a save that fails leaves nothing behind", async () => {
+    await save({ lead: "hyp" });
+    const id = await idOf("hyp");
+    await assert.rejects(save({ lead: "missing" }), ReviewError);
+    await assert.rejects(save({ lead: "mez", rating: 7.3 }));
+    await assert.rejects(save({ lead: "mez", back: "hyp", replace: [id], rating: 7.3 })); // after the old one was taken apart
+    assert.equal(await idOf("hyp"), id);
+    assert.equal(await count(), 1);
+  });
+
+  test("a package: one review, picks from both, either album opens it, swapping keeps it", async () => {
+    await save({ lead: "mez", back: "hyp", rating: 9, top_songs: ["hyp-1", "mez-2", "hyp-3"] });
+    assert.equal(await links("mez"), "mez:lead hyp:package");
+    const id = await idOf("mez");
+    for (const a of ["mez", "hyp", "hyp2"]) assert.equal((await loadReviewOf(db, a)).id, id);
+    const [r] = await loadReviewRecords(db);
+    assert.deepEqual(r.top_songs.map((s: { name: string }) => s.name), ["H 1", "M 2", "H 3"]);
+    assert.deepEqual(r.albums.map((a: { id: string; tracks: unknown[] }) => [a.id, a.tracks.length]), [["mez", 6], ["hyp", 6]]);
+    await save({ review_id: id, lead: "hyp", back: "mez", top_songs: ["hyp-1", "mez-2"] });
+    assert.equal(await links("mez"), "hyp:lead mez:package");
+    assert.equal(await count(), 1);
+  });
+
+  test("an album with its own review is never replaced without being asked", async () => {
+    await save({ lead: "hyp", rating: 7, review_notes: "Mine" });
+    const own = await idOf("hyp");
+    for (const back of ["hyp", "hyp2"]) // its other release counts as the same album
+      await assert.rejects(save({ lead: "mez", back }), (e: { reviews: number[] }) => e instanceof ReviewConflict && e.reviews[0] === own);
+    await assert.rejects(save({ lead: "hyp" }), ReviewConflict); // filed in another tab meanwhile
+    assert.equal((await review("hyp")).review_notes, "Mine");
+    assert.equal(await review("mez"), undefined);
+    await save({ lead: "mez", back: "hyp", replace: [own] });
+    assert.equal(await count(), 1);
+    assert.equal(await links("hyp"), "mez:lead hyp:package");
+  });
+
+  test("taking the lead out of another package leaves the rest its review", async () => {
+    await save({ lead: "mez", back: "hyp", rating: 9, top_songs: ["mez-0", "hyp-0"] });
+    await save({ lead: "other", back: "mez", replace: [await idOf("mez")] });
+    assert.equal(await links("other"), "other:lead mez:package");
+    assert.equal(await links("hyp"), "hyp:lead");
+    const r = await review("hyp");
+    assert.deepEqual([r.rating, r.top_songs], ["9.0", ["hyp-0"]]);
+  });
+
+  test("removing an album keeps the review on the lead and clears only that album's picks", async () => {
+    await save({ lead: "mez", back: "hyp", top_songs: ["hyp-1", "mez-2", "unknown"], review_notes: "Both" });
+    await save({ review_id: await idOf("mez"), lead: "mez", top_songs: ["hyp-1", "mez-2", "unknown"], review_notes: "Both" });
+    assert.equal(await review("hyp"), undefined);
+    assert.deepEqual((await review("mez")).top_songs, ["mez-2", "unknown"]);
+  });
+
+  test("a pick whose album isn't known is kept", async () => {
+    await save({ lead: "mez", top_songs: ["mez-1", "gone"] });
+    await db.query("update tracks set album_id = null where uri = 'mez-1'");
+    await save({ review_id: await idOf("mez"), lead: "mez", top_songs: ["mez-1", "gone"] });
+    assert.deepEqual((await review("mez")).top_songs, ["mez-1", "gone"]);
+  });
+
+  test("one score for an original and its deluxe", async () => {
+    await save({ lead: "mez", back: "hyp", editions: ["mezdx"], top_songs: ["mezdx-6"] });
+    assert.equal(await links("mez"), "mez:lead hyp:package mezdx:edition");
+    assert.deepEqual((await review("mezdx")).top_songs, ["mezdx-6"]);
+    await db.query("insert into edition_overrides (album_id, family_album_id) values ('mezdx', 'mezdx')"); // unlinked later
+    await db.query("select rebuild_songs()");
+    await save({ review_id: await idOf("mez"), lead: "mez", back: "hyp", editions: ["mezdx"], rating: 5 });
+    assert.equal((await review("mezdx")).rating, "5.0");
+  });
+
+  test("combinations that make no sense are refused", async () => {
+    await assert.rejects(save({ lead: "mez", back: "mez" }), /twice/);
+    await assert.rejects(save({ lead: "hyp", back: "hyp2" }), /two releases/);
+    await assert.rejects(save({ lead: "mez", back: "mezdx" }), /two editions/);
+    await assert.rejects(save({ lead: "mez", editions: ["other"] }), /not an edition/);
+    await assert.rejects(save({ lead: "mez", review_id: 9999 }), /no longer exists/);
+    assert.equal(await count(), 0);
+  });
+
+  test("an album new to the library is grouped before the checks", async () => {
+    await album("hyp3", "Hypnotize", titles("H"));
+    await save({ lead: "hyp" });
+    await regroupIfNew(db, ["mez", "hyp3"]);
+    await assert.rejects(save({ lead: "mez", back: "hyp3" }), ReviewConflict);
+  });
+
+  test("the Top 5 holds reviews; deleting one unrates every album in it", async () => {
+    await save({ lead: "mez", back: "hyp" });
+    await save({ lead: "other" });
+    await setShowcase(db, [await idOf("other"), await idOf("hyp")]);
+    assert.deepEqual(await ranks(), ["other", "mez"]);
+    await deleteReview(db, await idOf("hyp"));
+    assert.equal(await review("mez"), undefined);
+    assert.deepEqual(await ranks(), ["other"]);
+  });
 });
