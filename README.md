@@ -276,15 +276,18 @@ albums to it, and an album can be in only one review.
 | `package` | 1 | the album behind it |
 | `edition` | after those | another edition of either that gets the same score |
 
-- **Ranking, carousel, "Top album of the year":** one entry per review. A
+- **Ranking, carousel:** one entry per review. A
   package counts both albums' minutes, each song once. Editions add nothing.
 - **Popup:** shows the open album's own stats with the shared review. The back
   cover switches albums; the small buttons switch editions.
+- **Badges:** "#1 Ranked All Time" is the review's place in the Top five wheel.
+  "#2 Most Played of 2024" is the album's own place in that year's Top Albums,
+  rated or not, one badge per year it made the top five.
 - **Stats:** Top Albums keeps the albums apart. "Albums rated" and the mean
   score count reviews.
 
 Everything is set in the rating form at `/music/admin/edit`: **Package with
-another album**, and **Also apply this score to** when the album has other
+another album** in the album's ⋯ menu, and **Also apply this score to** when the album has other
 editions. If an album already has a review, the form shows it and asks before
 replacing it. Taking an album out of a package leaves the review with the lead
 and clears top songs that were only on the other album.

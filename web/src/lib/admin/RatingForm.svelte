@@ -1,11 +1,16 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import Sleeve from '$lib/design/Sleeve.svelte';
-	import { dateLong, hmmss, rate } from '$lib/design/tokens';
+	import { dateLong, fmt, hmmss, rate } from '$lib/design/tokens';
 	import type { ReviewRecord } from '$lib/review-types';
 	import type { EditionFamily } from '$lib/song-tools';
 	import type { AlbumFull, AlbumSearchHit } from '$lib/spotify-types';
+	import type { CatalogueAlbum } from '../../routes/music/+page.server';
 	import AlbumSearch from './AlbumSearch.svelte';
+	import MoreMenu from './MoreMenu.svelte';
+	import SaveButton from './SaveButton.svelte';
+	import Spinner from './Spinner.svelte';
 	import { getJson, plural } from './decisions.svelte';
 	import { label, outline, solid } from './styles';
 
@@ -31,7 +36,9 @@
 	let conflict = $state.raw<{ review: ReviewRecord; accept: () => void } | null>(null);
 	let error = $state('');
 	let done = $state('');
-	let saving = $state(false);
+	let saving = $state<'save' | 'delete' | null>(null);
+	let opening = $state(false); // an album is on its way in from a link
+	let box: HTMLElement;
 
 	const names = (r: ReviewRecord) =>
 		r.albums
@@ -47,7 +54,7 @@
 		replace = [];
 		fetched = {};
 		families = {};
-		adding = removing = false;
+		adding = removing = opening = false;
 		error = '';
 	}
 
@@ -78,12 +85,14 @@
 		/** store this record with the review */
 		fresh: boolean;
 	}
-	async function lookUp(hit: AlbumSearchHit): Promise<Lookup> {
-		const r = await getJson<{
+	const fetchAlbum = (id: string) =>
+		getJson<{
 			album: AlbumFull | null;
 			existing: ReviewRecord | null;
 			fromSpotify: boolean;
-		}>(`/music/admin/lookup/${hit.id}`);
+		}>(`/music/admin/lookup/${encodeURIComponent(id)}`);
+	async function lookUp(hit: AlbumSearchHit): Promise<Lookup> {
+		const r = await fetchAlbum(hit.id);
 		// a search hit carries everything except the tracklist, which is enough
 		// to file a rating while Spotify won't give the rest
 		const partial: AlbumFull = {
@@ -97,7 +106,27 @@
 	}
 
 	async function start(hit: AlbumSearchHit) {
-		const { album, existing, fresh } = await lookUp(hit);
+		show(await lookUp(hit));
+	}
+
+	/** Open an album by id: its review if it has one, else a blank card. */
+	export async function open(id: string) {
+		reset();
+		done = '';
+		opening = true;
+		try {
+			const { album, existing, fromSpotify } = await fetchAlbum(id);
+			if (!opening) return; // something else was picked meanwhile
+			if (!album) throw new Error('That album could not be found.');
+			show({ album, existing, fresh: fromSpotify });
+		} catch (e) {
+			if (opening) error = `Couldn't open that album. ${(e as Error).message}`;
+		} finally {
+			opening = false;
+		}
+	}
+
+	function show({ album, existing, fresh }: Lookup) {
 		if (existing) return edit(existing, fresh ? album : null);
 		reset();
 		front = album;
@@ -168,6 +197,51 @@
 		back = null;
 		removing = false;
 	}
+
+	const packageActions = $derived(
+		back
+			? [
+					{ text: 'Swap front and back', run: swap },
+					{ text: `Remove ${back.name} from package`, run: removeBack }
+				]
+			: [{ text: 'Package with another album', run: () => (adding = true) }]
+	);
+
+	// ── my listening, as the album popup shows it ──
+	type Listening = Pick<CatalogueAlbum, 'lifetime_minutes' | 'first_listened'>;
+	/** null = still loading; 'none' = not in the library */
+	let listening = $state.raw<Record<string, Listening | 'none' | null>>({});
+	$effect(() => {
+		for (const { id } of albums)
+			if (!(id in listening)) {
+				listening = { ...listening, [id]: null };
+				fetch(`/music/album/${id}`, { cache: 'no-cache' })
+					.then((r) => (r.ok ? r.json() : 'none'))
+					.catch(() => 'none' as const)
+					.then((d) => (listening = { ...listening, [id]: d }));
+			}
+	});
+
+	/** Spotify's length, else the sum of a complete tracklist */
+	const lengthOf = (a: AlbumFull) =>
+		a.total_duration_ms ||
+		(a.tracks.length >= (a.total_tracks ?? Infinity)
+			? a.tracks.reduce((n, t) => n + t.duration_ms, 0)
+			: 0);
+	const facts = (a: AlbumFull): [string, string][] => {
+		const heard = listening[a.id];
+		const from = (f: (l: Listening) => string) =>
+			heard ? (heard === 'none' ? '—' : f(heard)) : '…';
+		return [
+			['Album', a.name],
+			['Artist', a.artist],
+			['Released', dateLong(a.release_date)],
+			['Tracks', String(a.total_tracks ?? (a.tracks.length || '—'))],
+			['Length', lengthOf(a) ? hmmss(lengthOf(a)) : '—'],
+			['Lifetime minutes', from((l) => fmt(l.lifetime_minutes))],
+			['First listened', from((l) => dateLong(l.first_listened))]
+		];
+	};
 
 	// ── other editions ──
 	let families = $state.raw<Record<string, EditionFamily | null>>({});
@@ -245,7 +319,7 @@
 	const submit = (verb: 'save' | 'delete') => () => {
 		const text = verb === 'delete' ? 'Removed' : reviewId !== null ? 'Saved' : 'Filed';
 		const what = title;
-		saving = true;
+		saving = verb;
 		error = '';
 		return async ({
 			result,
@@ -254,11 +328,17 @@
 			result: { type: string; data?: Record<string, unknown>; error?: { message?: string } };
 			update: (o?: { reset?: boolean }) => Promise<void>;
 		}) => {
-			await update({ reset: false });
-			saving = false;
+			try {
+				await update({ reset: false });
+			} finally {
+				saving = null;
+			}
 			if (result.type === 'success') {
 				reset();
 				done = `${text} “${what}”`;
+				// the form just folded up: keep the confirmation in view
+				await tick();
+				box.scrollIntoView({ block: 'nearest' });
 				return;
 			}
 			error = String(result.data?.error ?? result.error?.message ?? 'Not saved. Try again.');
@@ -287,28 +367,34 @@
 {/snippet}
 
 {#snippet card(a: AlbumFull, place: string)}
-	<div class="flex flex-1 basis-[300px] gap-4">
+	<div class="flex flex-1 basis-[300px] flex-wrap gap-4">
 		{@render cover(a, 'h-16 w-16')}
 		<div class="min-w-0 flex-1">
 			{#if place}
-				<p class="u-caps font-mono text-[10px] tracking-[0.1em] text-copper">{place}</p>
+				<p class="u-caps mb-1.5 font-mono text-[10px] tracking-[0.1em] text-copper">{place}</p>
 			{/if}
-			<p class="text-[15px] leading-snug break-words">{a.name}</p>
-			<p class="mt-0.5 text-[12px] text-ink-muted">
-				{[
-					a.artist,
-					a.release_date?.slice(0, 4),
-					plural(a.total_tracks ?? a.tracks.length, 'track'),
-					a.total_duration_ms ? hmmss(a.total_duration_ms) : null
-				]
-					.filter(Boolean)
-					.join(' · ')}
-			</p>
+			<dl class="flex flex-wrap gap-x-7 gap-y-2.5">
+				{#each facts(a) as [k, v] (k)}
+					<div class="min-w-0">
+						<dt class="u-caps font-mono text-[9px] tracking-[0.14em] text-ink-faint">{k}</dt>
+						<dd class="mt-0.5 text-[14px] break-words">{v}</dd>
+					</div>
+				{/each}
+			</dl>
 		</div>
 	</div>
 {/snippet}
 
-<div id="album-form" class="mt-4 scroll-mt-20 rounded-[3px] border border-border bg-raised p-5">
+<p role="status" class="sr-only">
+	{saving ? 'Saving. This can take a few seconds.' : opening ? 'Opening the album.' : ''}
+</p>
+<!-- nothing in here can be changed or sent twice while a save is on its way -->
+<div
+	bind:this={box}
+	id="album-form"
+	inert={!!saving}
+	class="mt-4 scroll-mt-20 rounded-[3px] border border-border bg-raised p-5"
+>
 	{#if done && !front}
 		<p
 			role="status"
@@ -319,10 +405,23 @@
 	{/if}
 	<AlbumSearch label="Search Spotify catalogue" onpick={start} oninput={() => (done = '')} />
 
+	{#if opening}
+		<p class="mt-4 flex items-center gap-2.5 text-[13px] text-ink-muted">
+			<Spinner /> Opening the album…
+		</p>
+	{:else if error && !front}
+		<p role="alert" class="mt-4 text-[13px] text-copper">{error}</p>
+	{/if}
+
 	{#if front}
 		<!-- ── the albums ── -->
-		<div class="mt-4 rounded-sm border border-border-disabled bg-sunken p-3.5">
-			<div class="flex flex-wrap gap-x-6 gap-y-4">
+		<div class="relative mt-4 rounded-sm border border-border-disabled bg-sunken p-3.5">
+			{#if !adding && !removing}
+				<div class="absolute top-1.5 right-1.5 z-10">
+					<MoreMenu label="Package options" items={packageActions} />
+				</div>
+			{/if}
+			<div class="flex flex-wrap gap-x-6 gap-y-4 pr-9">
 				{@render card(front, back ? 'In front' : '')}
 				{#if back}{@render card(back, 'Behind')}{/if}
 			</div>
@@ -332,33 +431,19 @@
 				</p>
 			{/if}
 
-			{#if back}
-				{#if removing}
-					<div role="alert" class="mt-3 rounded-sm border border-copper bg-copper-wash px-3 py-3">
-						<p class="text-[13px]">
-							Removing {back.name} also clears
-							{picksLost.length === 1 ? 'this top song' : 'these top songs'}:
-							{picksLost.map((uri) => `“${songName(uri)}”`).join(', ')}.
-						</p>
-						<div class="mt-2.5 flex flex-wrap gap-2">
-							<button type="button" class={solid} onclick={removeBack}>Remove and clear</button>
-							<button type="button" class={outline} onclick={() => (removing = false)}
-								>Keep it</button
-							>
-						</div>
-					</div>
-				{:else}
-					<div class="mt-3 flex flex-wrap gap-2">
-						<button type="button" class={outline} onclick={swap}>Swap front and back</button>
-						<button type="button" class={outline} onclick={removeBack}
-							>Remove {back.name} from package</button
+			{#if back && removing}
+				<div role="alert" class="mt-3 rounded-sm border border-copper bg-copper-wash px-3 py-3">
+					<p class="text-[13px]">
+						Removing {back.name} also clears
+						{picksLost.length === 1 ? 'this top song' : 'these top songs'}:
+						{picksLost.map((uri) => `“${songName(uri)}”`).join(', ')}.
+					</p>
+					<div class="mt-2.5 flex flex-wrap gap-2">
+						<button type="button" class={solid} onclick={removeBack}>Remove and clear</button>
+						<button type="button" class={outline} onclick={() => (removing = false)}>Keep it</button
 						>
 					</div>
-				{/if}
-			{:else if !adding}
-				<button type="button" class="{outline} mt-3" onclick={() => (adding = true)}
-					>Package with another album</button
-				>
+				</div>
 			{/if}
 		</div>
 
@@ -475,7 +560,7 @@
 			action="?/saveRating"
 			use:enhance={submit('save')}
 			class="mt-4 space-y-4"
-			aria-busy={saving}
+			aria-busy={!!saving}
 		>
 			<input type="hidden" name="review_id" value={reviewId ?? ''} />
 			<input type="hidden" name="lead" value={front.id} />
@@ -488,7 +573,10 @@
 				value={JSON.stringify(albums.map((a) => fetched[a.id]).filter(Boolean))}
 			/>
 
-			<div class="flex flex-wrap gap-x-6 gap-y-4">
+			<div
+				class="flex flex-wrap gap-x-6 gap-y-4 transition-opacity duration-150"
+				class:opacity-50={!!saving}
+			>
 				<label class="block flex-[0_0_220px]">
 					<span
 						class="u-caps mb-1.5 flex justify-between font-mono text-[9px] tracking-[0.14em] text-ink-faint"
@@ -516,7 +604,7 @@
 				</label>
 			</div>
 
-			<div class="flex flex-wrap gap-3">
+			<div class="flex flex-wrap gap-3 transition-opacity duration-150" class:opacity-50={!!saving}>
 				{#each [0, 1, 2] as i (i)}
 					<label class="block min-w-0 flex-1 basis-[200px]">
 						<span class={label}>Top song {i + 1}</span>
@@ -544,7 +632,7 @@
 				{/each}
 			</div>
 
-			<label class="block">
+			<label class="block transition-opacity duration-150" class:opacity-50={!!saving}>
 				<span
 					class="u-caps mb-1.5 flex justify-between font-mono text-[9px] tracking-[0.14em] text-ink-faint"
 				>
@@ -561,19 +649,27 @@
 			</label>
 
 			<div class="flex flex-wrap items-center gap-3">
-				<button
-					disabled={saving || !!conflict || removing}
-					class="u-caps rounded-sm bg-ink px-5 py-2.5 font-mono text-[11px] tracking-[0.14em] text-paper hover:bg-copper focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper disabled:opacity-40 disabled:hover:bg-ink"
-				>
-					{saving ? 'Saving…' : reviewId !== null ? 'Save changes' : 'File this card'}
-				</button>
-				<button
-					type="button"
-					onclick={reset}
-					class="u-caps font-mono text-[10px] tracking-[0.1em] text-ink-faint hover:text-copper"
-				>
-					Clear
-				</button>
+				<SaveButton
+					large
+					label={reviewId !== null ? 'Save changes' : 'File this card'}
+					busy={saving === 'save'}
+					disabled={!!saving || !!conflict || removing}
+				/>
+				{#if saving === 'save'}
+					<span class="text-[13px] text-ink-muted">
+						{reviewId === null
+							? 'Filing the album and grouping its songs. This can take a few seconds.'
+							: 'Hold on, this can take a few seconds.'}
+					</span>
+				{:else}
+					<button
+						type="button"
+						onclick={reset}
+						class="u-caps font-mono text-[10px] tracking-[0.1em] text-ink-faint hover:text-copper"
+					>
+						Clear
+					</button>
+				{/if}
 			</div>
 			{#if error}
 				<p role="alert" class="text-[13px] text-copper">{error}</p>
@@ -589,12 +685,12 @@
 			>
 				<input type="hidden" name="review_id" value={reviewId} />
 				<button
-					class="u-caps font-mono text-[10px] tracking-[0.1em] text-ink-faint hover:text-copper"
+					class="u-caps inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.1em] text-ink-faint hover:text-copper"
 					onclick={(e) => {
 						if (!confirm(deleteQuestion)) e.preventDefault();
 					}}
 				>
-					Delete this rating
+					{#if saving === 'delete'}<Spinner /> Deleting…{:else}Delete this rating{/if}
 				</button>
 			</form>
 		{/if}

@@ -85,8 +85,12 @@
 			value: a.minutes
 		}))
 	);
+	const songRank = (s: (typeof data.songs)[number]) =>
+		songMetric === 'plays' ? s.plays_rank : s.minutes_rank;
 	const songItems = $derived(
 		data.songs
+			.filter((s) => songRank(s) <= 50)
+			.sort((a, b) => songRank(a) - songRank(b))
 			.map((s) => ({
 				key: s.uri,
 				primary: s.name,
@@ -98,7 +102,6 @@
 				accent_2: s.accent_2,
 				value: songMetric === 'plays' ? s.plays : s.minutes
 			}))
-			.sort((a, b) => b.value - a.value)
 	);
 
 	const disc = $derived(

@@ -25,7 +25,7 @@ before(async () => {
 });
 after(() => db.end());
 beforeEach(async () => {
-  await db.query("truncate plays, track_artists, tracks, albums, artists, reviews, review_albums, songs, edition_overrides cascade");
+  await db.query("truncate yearly_album_minutes, plays, track_artists, tracks, albums, artists, reviews, review_albums, songs, edition_overrides cascade");
   await db.query("insert into artists (id, uri, name) values ('A', 'A', 'A')");
 });
 
@@ -76,7 +76,6 @@ test("a rated original shows 1,000, and nothing extra", async () => {
   assert.equal(a.lifetime_minutes, 1000);
   assert.equal(a.tracks[0].plays, 400); // single + album
   assert.ok(a.tracks.every((t: { exclusive: boolean }) => !t.exclusive));
-  assert.deepEqual(a.badges, ["Top album of 2024"]);
 });
 
 test("a rated deluxe ranks with 1,200 and keeps 200 of its own", async () => {
@@ -184,8 +183,7 @@ test("a package is one row, ranked by both albums with shared songs counted once
   assert.equal(m.total_minutes, 30);
   assert.equal(m.package_minutes, 60);
   assert.equal(m.package_length_ms, 5 * 180000);
-  assert.deepEqual(m.badges, ["Top album of 2024"]); // alone, Mezmerize's 30 would lose to 50
-  assert.deepEqual([solo.behind, solo.package_minutes, solo.badges], [null, 50, []]);
+  assert.deepEqual([solo.behind, solo.package_minutes], [null, 50]);
 });
 
 test("either side of a package shows the same review and its own stats", async () => {
@@ -206,4 +204,29 @@ test("a scored edition keeps its side of the package; an unscored one has none",
   await db.query("delete from review_albums where album_id = 'hx'");
   const hx = await one("hx");
   assert.deepEqual([hx.rating, hx.behind, hx.top_songs, hx.badges], [null, null, [], []]);
+});
+
+const badges = (a: { badges: { text: string }[] }) => a.badges.map((b) => b.text);
+
+test("badges: one per year in the top five, rated or not, newest first", async () => {
+  for (const id of ["a", "b", "c", "d", "e", "f"]) await album(id, id.toUpperCase(), "2020-01-01", [[`${id}1`, `Song ${id}`], [`${id}2`, `Other ${id}`]]);
+  await db.query(`insert into yearly_album_minutes values
+    (2023, 'a', 60), (2023, 'b', 50), (2023, 'c', 40), (2023, 'd', 30), (2023, 'e', 20), (2023, 'f', 10),
+    (2024, 'f', 0.5), (2024, 'a', 0.4), (2024, 'b', 0)`);
+  await rate("a", 10);
+  await db.query("update reviews set showcase_rank = 2");
+  await regroup();
+  assert.deepEqual(badges(await one("a")), ["#2 Ranked All Time", "#2 Most Played of 2024", "#1 Most Played of 2023"]);
+  assert.deepEqual(badges(await one("b")), ["#2 Most Played of 2023"]); // no minutes in 2024
+  assert.deepEqual(badges(await one("e")), ["#5 Most Played of 2023"]);
+  assert.deepEqual(badges(await one("f")), ["#1 Most Played of 2024"]); // sixth in 2023
+  assert.deepEqual((await loadAlbums(db))[0], await one("a"));
+});
+
+test("badges: a package shares its rank, but each album has its own years", async () => {
+  await pair();
+  await db.query("insert into yearly_album_minutes values (2023, 'm', 5), (2023, 'h', 9)");
+  await db.query("update reviews set showcase_rank = 1 where review_notes = 'Both'");
+  assert.deepEqual(badges(await one("m")), ["#1 Ranked All Time", "#2 Most Played of 2023"]);
+  assert.deepEqual(badges(await one("h")), ["#1 Ranked All Time", "#1 Most Played of 2023"]);
 });

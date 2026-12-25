@@ -42,6 +42,11 @@
 		return Array.from({ length: hi - lo + 1 }, (_, i) => hi - i);
 	});
 
+	// tabs only for years with any listening; the bars below keep the gaps
+	const heardYears = $derived(
+		years.filter((y) => data?.byYear.some((r) => r.year === y && r.minutes > 0))
+	);
+
 	const byYearBars = $derived(
 		years
 			.slice()
@@ -58,6 +63,8 @@
 			.then((d: ArtistDetail) => {
 				data = d;
 				loading = false;
+				// opened on a year without this artist: there is no tab for it
+				if (y !== 'all' && !d.byYear.some((r) => r.year === y && r.minutes > 0)) chartYear = 'all';
 			})
 			.catch(() => (loading = false));
 	});
@@ -241,7 +248,12 @@
 					<p class="u-caps font-mono text-[10px] tracking-[0.14em] text-white/40">
 						Minutes by month
 					</p>
-					<YearPills {years} selected={chartYear} onselect={(y) => (chartYear = y)} showAllTime />
+					<YearPills
+						years={heardYears}
+						selected={chartYear}
+						onselect={(y) => (chartYear = y)}
+						showAllTime
+					/>
 				</div>
 				<div class="u-caps mt-2 flex gap-4 font-mono text-[9px] tracking-[0.1em] text-white/45">
 					<span class="flex items-center gap-1.5"
@@ -376,7 +388,7 @@
 					<BarChart
 						data={byYearBars}
 						selected={chartYear === 'all' ? null : chartYear}
-						onselect={(y) => (chartYear = y)}
+						onselect={(y) => heardYears.includes(y) && (chartYear = y)}
 						height={110}
 					/>
 				</div>

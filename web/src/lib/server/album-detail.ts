@@ -1,5 +1,6 @@
 import type { Pool } from '@neondatabase/serverless';
 import type {
+	AlbumBadge,
 	AlbumEdition,
 	CatalogueAlbum,
 	CatalogueTrack,
@@ -76,7 +77,6 @@ interface EditionRow {
  */
 export async function loadAlbums(pool: Pool, id: string | null = null): Promise<CatalogueAlbum[]> {
 	// Rated albums and the one asked for, with all their editions and copies.
-	// The rated ones are always needed: "Top album of <year>" compares them.
 	const { rows: albums } = await pool.query<AlbumRow>(
 		`select al.id, coalesce(al.canonical_id, al.id) as grp,
 			coalesce(al.family_key, al.canonical_id, al.id) as fam,
@@ -136,10 +136,10 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 	const tracksOf = Map.groupBy(trackRows, (t) => grpOf.get(t.album_id)!);
 	const songsOf = (grp: string) => [...new Set((tracksOf.get(grp) ?? []).map((t) => t.song))];
 
-	const counted = [...new Set([...rated, ...backOf.values(), ...wanted])];
+	const counted = [...new Set(wanted.flatMap((a) => [a, behind(a) ?? a]))];
 	const songs = [...new Set(counted.flatMap((a) => songsOf(a.grp)))];
 	const picks = [...new Set(wanted.flatMap((a) => a.top_songs ?? []))];
-	const [playsR, homesR, picksR] = await Promise.all([
+	const [playsR, homesR, picksR, playedR] = await Promise.all([
 		pool.query<PlayRow>(
 			`select ${SONG} as song, t.album_id, count(*)::text as plays,
 				coalesce(sum(${MS}), 0)::text as ms,
@@ -160,6 +160,18 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			`select uri, name, coalesce(duration_ms, 0) as duration_ms
 			 from tracks where uri = any($1) and name <> ''`,
 			[picks]
+		),
+		// each year's five most played albums, as Top Albums ranks them
+		pool.query<{ album_id: string; year: number; n: number }>(
+			`select album_id, year, n from (
+				select y.album_id, y.year,
+					row_number() over (partition by y.year order by y.minutes desc, y.album_id)::int as n
+				from yearly_album_minutes y
+				join albums al on al.id = y.album_id
+				join artists ar on ar.id = al.primary_artist_id
+				where y.minutes > 0
+			 ) ranked
+			 where n <= 5 order by year desc`
 		)
 	]);
 	const pickOf = new Map(picksR.rows.map((t) => [t.uri, t]));
@@ -214,15 +226,6 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			})
 			.sort((x, y) => Number(y.is_base) - Number(x.is_base));
 
-	// "Top album of <year>": most minutes among the albums rated that year
-	const topByYear = new Map<string, AlbumRow>();
-	for (const h of rated) {
-		if (!h.date_rated) continue;
-		const year = h.date_rated.slice(0, 4);
-		const top = topByYear.get(year);
-		if (!top || packageMs(h) > packageMs(top)) topByYear.set(year, h);
-	}
-
 	return wanted.map((a) => {
 		const editions = editionsOf(a);
 		const known = tracksOf.get(a.grp) ?? [];
@@ -236,11 +239,13 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			: 0;
 
 		const totalMinutes = Math.round(total / 60000);
-		const badges: string[] = [];
+		// the Top 5 place is the review's; a year's minutes are the album's own
+		const badges: AlbumBadge[] = [];
 		if (a.showcase_rank && a.showcase_rank <= 5)
-			badges.push(`All-time top 5 · No.${a.showcase_rank}`);
-		for (const [year, top] of topByYear)
-			if (top.review_id === a.review_id) badges.push(`Top album of ${year}`);
+			badges.push({ kind: 'ranked', text: `#${a.showcase_rank} Ranked All Time` });
+		for (const p of playedR.rows)
+			if (grpOf.get(p.album_id) === a.grp)
+				badges.push({ kind: 'played', text: `#${p.n} Most Played of ${p.year}` });
 
 		return {
 			id: a.id,
