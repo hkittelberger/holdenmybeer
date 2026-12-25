@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PackageCovers from './PackageCovers.svelte';
 	import Sleeve from './Sleeve.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
 	import { rate, fmt, dateLong, mmss, accents, noOrphan } from './tokens';
@@ -9,6 +10,7 @@
 		onclose,
 		onartist,
 		onedition,
+		onpackage,
 		switching = null,
 		switchFailed = false
 	}: {
@@ -18,7 +20,9 @@
 		onartist?: (artistId: string) => void;
 		/** show another edition in this same panel */
 		onedition?: (albumId: string) => void;
-		/** the edition being loaded, if any */
+		/** show the other album of the package in this same panel */
+		onpackage?: (albumId: string) => void;
+		/** the edition or album being loaded, if any */
 		switching?: string | null;
 		switchFailed?: boolean;
 	} = $props();
@@ -32,12 +36,6 @@
 	const trackNo = (t: CatalogueAlbum['tracks'][number], i: number) =>
 		(album.tracks.length < album.total_tracks && t.track_number) || i + 1;
 	const hasExclusive = $derived(album.tracks.some((t) => t.exclusive));
-	const topThree = $derived(
-		album.top_songs
-			.map((uri) => album.tracks.find((t) => t.uri === uri))
-			.filter((t): t is NonNullable<typeof t> => !!t)
-			.slice(0, 3)
-	);
 
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') onclose();
@@ -88,15 +86,24 @@
 			</div>
 
 			<div class="mt-6 flex gap-4 sm:gap-6">
-				<div
-					class="h-[104px] w-[104px] shrink-0 overflow-hidden shadow-[0_12px_30px_rgba(10,14,11,.35)] sm:h-[152px] sm:w-[152px]"
-				>
-					<Sleeve
+				{#if album.behind}
+					<PackageCovers
 						{album}
-						cover={album.cover_url}
-						alt="{album.name} by {album.artist} — album cover"
+						behind={album.behind}
+						onswitch={onpackage}
+						busy={switching === album.behind.id}
 					/>
-				</div>
+				{:else}
+					<div
+						class="h-[104px] w-[104px] shrink-0 overflow-hidden shadow-[0_12px_30px_rgba(10,14,11,.35)] sm:h-[152px] sm:w-[152px]"
+					>
+						<Sleeve
+							{album}
+							cover={album.cover_url}
+							alt="{album.name} by {album.artist} — album cover"
+						/>
+					</div>
+				{/if}
 				<div class="min-w-0 flex-1">
 					{#if onartist && album.artist_id}
 						<button
@@ -142,6 +149,11 @@
 							</span>
 						{/if}
 					</div>
+					{#if album.behind}
+						<p class="mt-2 text-[13px] leading-snug text-white/60">
+							Reviewed together with {album.behind.name}
+						</p>
+					{/if}
 				</div>
 			</div>
 
@@ -167,11 +179,11 @@
 							</button>
 						{/each}
 					</div>
-					<p role="status" class="text-[12px] text-white/70 {switchFailed ? 'mt-2' : ''}">
-						{switchFailed ? "Couldn't load that edition. Try again." : ''}
-					</p>
 				</div>
 			{/if}
+			<p role="status" class="text-[12px] text-white/70 {switchFailed ? 'mt-2' : ''}">
+				{switchFailed ? "Couldn't load that album. Try again." : ''}
+			</p>
 
 			{#if album.badges.length}
 				<div class="mt-5 flex flex-wrap gap-2">
@@ -214,12 +226,12 @@
 				</div>
 			</div>
 
-			{#if topThree.length}
+			{#if album.top_songs.length}
 				<p class="u-caps mt-7 font-mono text-[10px] tracking-[0.14em] text-white/40">
-					My top three from this record
+					My top three from {album.behind ? 'the two records' : 'this record'}
 				</p>
 				<ol class="mt-2">
-					{#each topThree as t, i (t.uri)}
+					{#each album.top_songs as t, i (t.uri)}
 						<li class="flex items-center gap-3 border-b border-white/10 py-2.5 last:border-0">
 							<span class="font-mono text-[11px] text-white/35"
 								>{String(i + 1).padStart(2, '0')}</span

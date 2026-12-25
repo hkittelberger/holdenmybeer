@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Monogram from './Monogram.svelte';
+	import { packageName } from './package';
 	import Sleeve from './Sleeve.svelte';
+	import StackedSleeve from './StackedSleeve.svelte';
 	import BarChart from './BarChart.svelte';
 	import YearPills from './YearPills.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
@@ -138,17 +140,21 @@
 <svelte:window onkeydown={keydown} />
 
 {#snippet ratedRow(al: ArtistDetail['ratedAlbums'][number])}
-	<span
-		class="h-10 w-10 shrink-0 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgba(24,32,26,.14)]"
-	>
-		<Sleeve
-			album={{ id: al.id, accent_1: al.accent_1, accent_2: al.accent_2 }}
-			cover={al.cover_url}
-			alt="{al.name} — album cover"
-		/>
-	</span>
+	{#if al.behind}
+		<span class="w-10 shrink-0"><StackedSleeve album={al} behind={al.behind} /></span>
+	{:else}
+		<span
+			class="h-10 w-10 shrink-0 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgba(24,32,26,.14)]"
+		>
+			<Sleeve
+				album={{ id: al.id, accent_1: al.accent_1, accent_2: al.accent_2 }}
+				cover={al.cover_url}
+				alt="{al.name} — album cover"
+			/>
+		</span>
+	{/if}
 	<span class="min-w-0 flex-1">
-		<span class="block truncate text-[14px]">{al.name}</span>
+		<span class="block truncate text-[14px]">{packageName(al)}</span>
 		<span class="u-caps font-mono text-[10px] text-ink-faint">
 			{al.release_date?.slice(0, 4) ?? '—'} · Rated {al.date_rated
 				? new Date(al.date_rated + 'T00:00:00').toLocaleDateString('en-US', {
@@ -419,7 +425,7 @@
 										<button
 											type="button"
 											onclick={() => onalbum(al.id)}
-											aria-label="Open {al.name}"
+											aria-label="Open {packageName(al)}"
 											class="flex w-full items-center gap-3 rounded-[2px] px-2 py-1.5 text-left transition-colors duration-150 hover:bg-rowhover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-copper"
 										>
 											{@render ratedRow(al)}

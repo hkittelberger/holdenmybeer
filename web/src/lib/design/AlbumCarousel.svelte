@@ -1,5 +1,7 @@
 <script lang="ts">
+	import { packageArtist, packageName } from './package';
 	import Sleeve from './Sleeve.svelte';
+	import StackedSleeve from './StackedSleeve.svelte';
 	import { rate, hmmss, noOrphan } from './tokens';
 	import type { CatalogueAlbum } from '../../routes/music/+page.server';
 
@@ -87,6 +89,7 @@
 		{#each albums as a, i (a.id)}
 			{@const d = rel(i)}
 			{@const L = layout(d)}
+			{@const shadow = d === 0 ? '0 26px 52px rgba(24,32,26,.34)' : '0 12px 30px rgba(10,14,11,.3)'}
 			<button
 				class="absolute top-1/2 left-1/2 cursor-pointer transition-transform duration-[420ms] focus-visible:outline-[3px] focus-visible:outline-offset-[5px] focus-visible:outline-copper"
 				style="
@@ -98,24 +101,25 @@
 					pointer-events:{L.o === 0 ? 'none' : 'auto'};
 				"
 				aria-hidden={L.o === 0}
-				aria-label={d === 0 ? `Open ${a.name}` : `Show ${a.name}`}
+				aria-label={d === 0 ? `Open ${packageName(a)}` : `Show ${packageName(a)}`}
 				onclick={() => clickSleeve(d, a.id, i)}
 			>
-				<div
-					class="relative"
-					style="box-shadow:{d === 0
-						? '0 26px 52px rgba(24,32,26,.34)'
-						: '0 12px 30px rgba(10,14,11,.3)'}"
-				>
-					<Sleeve
-						album={a}
-						cover={a.cover_url}
-						alt="{a.name} by {a.artist} — album cover"
-						year={yearOf(a)}
-					/>
+				<div class="relative" style={a.behind ? '' : `box-shadow:${shadow}`}>
+					{#if a.behind}
+						<StackedSleeve album={a} behind={a.behind} year={yearOf(a)} {shadow} />
+					{:else}
+						<Sleeve
+							album={a}
+							cover={a.cover_url}
+							alt="{a.name} by {a.artist} — album cover"
+							year={yearOf(a)}
+						/>
+					{/if}
 					{#if d === 0 && a.rating != null}
 						<span
-							class="absolute right-0 -bottom-3 translate-x-3 bg-copper px-3 py-2 font-mono text-lg font-medium text-copper-text"
+							class="absolute {a.behind
+								? 'right-[16%]'
+								: 'right-0'} -bottom-3 translate-x-3 bg-copper px-3 py-2 font-mono text-lg font-medium text-copper-text"
 						>
 							{rate(a.rating)}
 						</span>
@@ -141,11 +145,11 @@
 				class="u-caps font-display text-[clamp(15px,3.7vw,30px)] leading-tight font-bold text-pretty [overflow-wrap:break-word] [hyphens:none] text-ink"
 				style="font-variation-settings:'wdth' 115"
 			>
-				{noOrphan(heroAlbum.name)}
+				{noOrphan(packageName(heroAlbum))}
 			</p>
-			<p class="mt-0.5 truncate text-ink-muted">{heroAlbum.artist}</p>
+			<p class="mt-0.5 truncate text-ink-muted">{packageArtist(heroAlbum)}</p>
 			<p class="u-caps mt-1.5 font-mono text-[11px] tracking-[0.1em] text-ink-faint">
-				{yearOf(heroAlbum)} · {hmmss(heroAlbum.length_ms)}{heroAlbum.rating != null
+				{yearOf(heroAlbum)} · {hmmss(heroAlbum.package_length_ms)}{heroAlbum.rating != null
 					? ` · Rated ${rate(heroAlbum.rating)}`
 					: ''}
 			</p>
@@ -160,7 +164,7 @@
 		<div class="mt-3 flex justify-center gap-2">
 			{#each albums as a, i (a.id)}
 				<button
-					aria-label={`Go to ${a.name}`}
+					aria-label={`Go to ${packageName(a)}`}
 					onclick={() => (hero = i)}
 					class="h-2 rounded-full transition-all {i === hero
 						? 'w-6 bg-copper'

@@ -1,5 +1,10 @@
 import type { Pool } from '@neondatabase/serverless';
-import type { AlbumEdition, CatalogueAlbum, CatalogueTrack } from '../../routes/music/+page.server';
+import type {
+	AlbumEdition,
+	CatalogueAlbum,
+	CatalogueTrack,
+	TopSong
+} from '../../routes/music/+page.server';
 
 const COUNTED = `(p.source = 'live' or p.ms_played >= 30000)`;
 const MS = `(case when p.source = 'live' then p.duration_ms else p.ms_played end)`;
@@ -20,6 +25,7 @@ interface AlbumRow {
 	accent_1: string | null;
 	accent_2: string | null;
 	release_date: string | null;
+	review_id: number | null;
 	role: 'lead' | 'package' | 'edition' | null; // its part in the review; null = not rated
 	rating: string | null; // null = not rated
 	date_rated: string | null;
@@ -61,7 +67,8 @@ interface EditionRow {
  *
  * A track's plays are all plays of that song, from any release. Two totals:
  *  - lifetime_minutes: songs whose home is this album; same as Top Albums
- *  - total_minutes:    every song on the album, each once; ranks rated albums
+ *  - total_minutes:    every song on the album, each once
+ * A package ranks with both its albums together, each song once.
  *
  * Three small steps of indexed lookups, grouped here rather than in one big
  * statement: Postgres misjudges that one badly enough to spend most of a
@@ -76,7 +83,7 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			al.name, ar.name as artist, ar.id as artist_id, al.cover_url, al.accent_1, al.accent_2,
 			al.total_tracks, al.total_duration_ms,
 			to_char(al.release_date, 'YYYY-MM-DD') as release_date,
-			ra.role, r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
+			ra.review_id, ra.role, r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
 			r.review_notes, r.showcase_rank, r.top_songs
 		 from albums al
 		 left join artists ar on ar.id = al.primary_artist_id
@@ -104,6 +111,18 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 
 	// one per review: the lead album stands for it
 	const rated = albums.filter((a) => a.role === 'lead');
+	const backOf = new Map(
+		albums.filter((a) => a.role === 'package').map((a) => [a.review_id, a] as const)
+	);
+	const leadOf = new Map(rated.map((a) => [a.review_id, a]));
+	/** the other album of its package; an edition goes with the side it is an edition of */
+	const behind = (a: AlbumRow): AlbumRow | null => {
+		const back = backOf.get(a.review_id);
+		if (a.review_id === null || !back) return null;
+		const lead = leadOf.get(a.review_id)!;
+		const onBack = a.role === 'package' || (a.role === 'edition' && a.fam === back.fam);
+		return onBack ? lead : back;
+	};
 	const asked = albums.find((a) => a.id === id);
 	if (id !== null && !asked) return [];
 	const wanted = asked ? [shownCopy(asked.grp, asked.id)] : rated;
@@ -117,8 +136,10 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 	const tracksOf = Map.groupBy(trackRows, (t) => grpOf.get(t.album_id)!);
 	const songsOf = (grp: string) => [...new Set((tracksOf.get(grp) ?? []).map((t) => t.song))];
 
-	const songs = [...new Set([...rated, ...wanted].flatMap((a) => songsOf(a.grp)))];
-	const [playsR, homesR] = await Promise.all([
+	const counted = [...new Set([...rated, ...backOf.values(), ...wanted])];
+	const songs = [...new Set(counted.flatMap((a) => songsOf(a.grp)))];
+	const picks = [...new Set(wanted.flatMap((a) => a.top_songs ?? []))];
+	const [playsR, homesR, picksR] = await Promise.all([
 		pool.query<PlayRow>(
 			`select ${SONG} as song, t.album_id, count(*)::text as plays,
 				coalesce(sum(${MS}), 0)::text as ms,
@@ -134,15 +155,21 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			 from songs s join albums al on al.id = s.home_album_id
 			 where s.song_key = any($1)`,
 			[songs]
+		),
+		pool.query<TopSong>(
+			`select uri, name, coalesce(duration_ms, 0) as duration_ms
+			 from tracks where uri = any($1) and name <> ''`,
+			[picks]
 		)
 	]);
+	const pickOf = new Map(picksR.rows.map((t) => [t.uri, t]));
 	const playsOf = Map.groupBy(playsR.rows, (p) => p.song);
 	const homeOf = new Map(homesR.rows.map((h) => [h.song, h.grp]));
 	const songPlays = (song: string) =>
 		(playsOf.get(song) ?? []).reduce((n, p) => n + Number(p.plays), 0);
 
 	const totals = new Map(
-		[...rated, ...wanted].map((a) => {
+		counted.map((a) => {
 			let total = 0;
 			let home = 0;
 			let firstHere: string | null = null;
@@ -158,6 +185,15 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			return [a.id, { total, home, first: firstHere ?? firstAnywhere }];
 		})
 	);
+
+	/** minutes that rank a review: all its songs, each once */
+	const packageMs = (a: AlbumRow): number => {
+		const b = behind(a);
+		if (!b) return totals.get(a.id)!.total;
+		return [...new Set([...songsOf(a.grp), ...songsOf(b.grp)])]
+			.flatMap((s) => playsOf.get(s) ?? [])
+			.reduce((n, p) => n + Number(p.ms), 0);
+	};
 
 	/** Every edition of an album, base first; just itself when there is only one. */
 	const editionsOf = (a: AlbumRow): EditionRow[] =>
@@ -184,7 +220,7 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 		if (!h.date_rated) continue;
 		const year = h.date_rated.slice(0, 4);
 		const top = topByYear.get(year);
-		if (!top || totals.get(h.id)!.total > totals.get(top.id)!.total) topByYear.set(year, h);
+		if (!top || packageMs(h) > packageMs(top)) topByYear.set(year, h);
 	}
 
 	return wanted.map((a) => {
@@ -193,26 +229,18 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 		const tracks = tracklist(a, known, songPlays, exclusiveSongs(a.id, editions));
 		const { total, home, first } = totals.get(a.id)!;
 
-		// runtime: exact from the album metadata when we have it, else the sum
-		// of the known tracks, scaled up if some are still missing
-		const knownMs = tracks.reduce((s, t) => s + t.duration_ms, 0);
-		const totalTracks = a.total_tracks ?? tracks.length;
-		let lengthMs = a.total_duration_ms ?? 0;
-		let estimated = false;
-		if (!lengthMs && tracks.length > 0) {
-			estimated = tracks.length < totalTracks;
-			lengthMs = estimated ? Math.round((knownMs / tracks.length) * totalTracks) : knownMs;
-		}
+		const { ms: lengthMs, estimated } = runtime(a, tracks);
+		const other = behind(a);
+		const otherMs = other
+			? runtime(other, tracklist(other, tracksOf.get(other.grp) ?? [], songPlays, new Set())).ms
+			: 0;
 
 		const totalMinutes = Math.round(total / 60000);
 		const badges: string[] = [];
 		if (a.showcase_rank && a.showcase_rank <= 5)
 			badges.push(`All-time top 5 · No.${a.showcase_rank}`);
-		for (const [year, top] of topByYear) if (top.id === a.id) badges.push(`Top album of ${year}`);
-
-		// a top song may have been picked from another version of the same song
-		const songOf = new Map(known.map((t) => [t.uri, t.song]));
-		const shownAs = new Map(tracks.map((t) => [songOf.get(t.uri), t.uri]));
+		for (const [year, top] of topByYear)
+			if (top.review_id === a.review_id) badges.push(`Top album of ${year}`);
 
 		return {
 			id: a.id,
@@ -229,6 +257,8 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			showcase_rank: a.showcase_rank,
 			lifetime_minutes: Math.round(home / 60000),
 			total_minutes: totalMinutes,
+			package_minutes: Math.round(packageMs(a) / 60000),
+			package_length_ms: lengthMs + otherMs,
 			plays:
 				lengthMs > 0 && totalMinutes > 0
 					? Math.max(1, Math.round(totalMinutes / (lengthMs / 60000)))
@@ -236,13 +266,33 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			first_listened: first,
 			length_ms: lengthMs,
 			length_estimated: estimated,
-			total_tracks: totalTracks,
-			top_songs: (a.top_songs ?? []).map((uri) => shownAs.get(songOf.get(uri)) ?? uri),
+			total_tracks: a.total_tracks ?? tracks.length,
+			top_songs: (a.top_songs ?? []).flatMap((uri) => pickOf.get(uri) ?? []),
 			tracks,
 			badges,
-			editions: editionList(a.id, editions)
+			editions: editionList(a.id, editions),
+			behind: other && {
+				id: other.id,
+				name: other.name,
+				artist: other.artist ?? '—',
+				cover_url: other.cover_url,
+				accent_1: other.accent_1,
+				accent_2: other.accent_2
+			}
 		};
 	});
+}
+
+/** Exact from the album metadata when we have it, else the sum of the known
+ *  tracks, scaled up if some are still missing. */
+function runtime(album: AlbumRow, tracks: CatalogueTrack[]): { ms: number; estimated: boolean } {
+	if (album.total_duration_ms) return { ms: album.total_duration_ms, estimated: false };
+	if (!tracks.length) return { ms: 0, estimated: false };
+	const known = tracks.reduce((s, t) => s + t.duration_ms, 0);
+	const total = album.total_tracks ?? tracks.length;
+	return tracks.length < total
+		? { ms: Math.round((known / tracks.length) * total), estimated: true }
+		: { ms: known, estimated: false };
 }
 
 /** Album order, one row per song. Tracks known only from another copy of the

@@ -15,7 +15,7 @@
 		initial?: CatalogueAlbum;
 		onclose: () => void;
 		onartist?: (artistId: string) => void;
-		/** another edition is now showing in this panel */
+		/** another edition, or the other album of a package, is now showing */
 		onswitch?: (albumId: string) => void;
 	} = $props();
 
@@ -51,22 +51,54 @@
 			});
 	});
 
-	/** Swap the panel's contents once the other edition is ready, so nothing
+	// The other album of a package is one click away: have it ready.
+	$effect(() => {
+		const next = album?.behind;
+		if (next)
+			load(next.id)
+				.then((d) => coverReady(d.cover_url))
+				.catch(() => {}); // the click tries again
+	});
+
+	/** The other side of a package. The review is the one on screen, so a cached
+	 *  answer from before an edit can't change the score on the way across. */
+	const otherSide = (from: CatalogueAlbum, to: CatalogueAlbum): CatalogueAlbum => ({
+		...to,
+		rating: from.rating,
+		date_rated: from.date_rated,
+		review_notes: from.review_notes,
+		showcase_rank: from.showcase_rank,
+		top_songs: from.top_songs,
+		badges: from.badges,
+		package_minutes: from.package_minutes,
+		package_length_ms: from.package_length_ms,
+		behind: {
+			id: from.id,
+			name: from.name,
+			artist: from.artist,
+			cover_url: from.cover_url,
+			accent_1: from.accent_1,
+			accent_2: from.accent_2
+		}
+	});
+
+	/** Swap the panel's contents once the other album is ready, so nothing
 	 *  closes or flashes. The latest click wins. */
-	async function switchTo(albumId: string) {
+	async function switchTo(albumId: string, inPackage = false) {
 		switchFailed = false;
 		if (albumId === album?.id) {
 			switching = null;
 			return;
 		}
-		if (album) loaded.set(album.id, album);
+		const from = album;
+		if (from) loaded.set(from.id, from);
 		switching = albumId;
 		try {
 			const next = await load(albumId);
 			await coverReady(next.cover_url);
 			if (switching !== albumId || closed) return;
 			current = albumId;
-			album = next;
+			album = inPackage && from ? otherSide(from, next) : next;
 			switching = null;
 			onswitch?.(albumId);
 		} catch {
@@ -95,7 +127,15 @@
 <svelte:window onkeydown={keydown} />
 
 {#if album}
-	<AlbumDetail {album} {onclose} {onartist} onedition={switchTo} {switching} {switchFailed} />
+	<AlbumDetail
+		{album}
+		{onclose}
+		{onartist}
+		onedition={(id) => switchTo(id)}
+		onpackage={(id) => switchTo(id, true)}
+		{switching}
+		{switchFailed}
+	/>
 {:else}
 	<div class="fixed inset-0 z-50">
 		<button aria-label="Close album detail" class="absolute inset-0 bg-ink/45" onclick={onclose}

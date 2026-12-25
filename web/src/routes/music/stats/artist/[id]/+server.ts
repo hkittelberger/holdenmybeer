@@ -1,5 +1,6 @@
 import { json, error } from '@sveltejs/kit';
 import { withPool } from '$lib/server/db';
+import type { AlbumBehind } from '../../../+page.server';
 import type { RequestHandler } from './$types';
 
 const COUNTED = `(p.source = 'live' or p.ms_played >= 30000)`;
@@ -37,6 +38,8 @@ export interface ArtistDetail {
 		cover_url: string | null;
 		accent_1: string | null;
 		accent_2: string | null;
+		/** the other album of its package */
+		behind: AlbumBehind | null;
 	}[];
 }
 
@@ -138,13 +141,21 @@ export const GET: RequestHandler = async ({ params, url }) => {
 				cover_url: string | null;
 				accent_1: string | null;
 				accent_2: string | null;
+				behind: AlbumBehind | null;
 			}>(
 				// one row per review: the lead, or this artist's own album in it
 				`select * from (
 					select distinct on (r.id) r.id as review_id, al.id, al.name, r.rating::text,
 						to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
 						to_char(al.release_date, 'YYYY-MM-DD') as release_date,
-						al.cover_url, al.accent_1, al.accent_2
+						al.cover_url, al.accent_1, al.accent_2,
+						(select json_build_object('id', o.id, 'name', o.name, 'artist', coalesce(oa.name, '—'),
+							'cover_url', o.cover_url, 'accent_1', o.accent_1, 'accent_2', o.accent_2)
+						 from review_albums other
+						 join albums o on o.id = other.album_id
+						 left join artists oa on oa.id = o.primary_artist_id
+						 where other.review_id = r.id and other.role in ('lead', 'package')
+							and other.role <> ra.role and ra.role <> 'edition') as behind
 					from reviews r
 					join review_albums ra on ra.review_id = r.id
 					join albums al on al.id = ra.album_id
@@ -210,7 +221,8 @@ export const GET: RequestHandler = async ({ params, url }) => {
 				release_date: r.release_date,
 				cover_url: r.cover_url,
 				accent_1: r.accent_1,
-				accent_2: r.accent_2
+				accent_2: r.accent_2,
+				behind: r.behind
 			}))
 		};
 		// Read-only; brief edge/browser cache. Cloudflare gzip/brotli is automatic.

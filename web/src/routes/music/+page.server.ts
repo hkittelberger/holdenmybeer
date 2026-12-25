@@ -19,6 +19,22 @@ export interface AlbumEdition {
 	rating: number | null;
 }
 
+/** The album a package puts behind the one on show. */
+export interface AlbumBehind {
+	id: string;
+	name: string;
+	artist: string;
+	cover_url: string | null;
+	accent_1: string | null;
+	accent_2: string | null;
+}
+
+export interface TopSong {
+	uri: string;
+	name: string;
+	duration_ms: number;
+}
+
 export interface CatalogueAlbum {
 	id: string;
 	name: string;
@@ -34,15 +50,18 @@ export interface CatalogueAlbum {
 	showcase_rank: number | null;
 	lifetime_minutes: number; // songs whose home is this album; same as Top Albums
 	total_minutes: number; // every song on the album, each once
+	package_minutes: number; // both albums of a package, each song once; else total_minutes
+	package_length_ms: number; // likewise for the runtime
 	plays: number; // ≈ total minutes ÷ album runtime
 	first_listened: string | null;
 	length_ms: number; // album runtime (real when fully resolved, else estimated)
 	length_estimated: boolean;
 	total_tracks: number; // may exceed tracks.length until metadata resolves
-	top_songs: string[];
+	top_songs: TopSong[]; // the review's, whichever of its albums they are on
 	tracks: CatalogueTrack[];
 	badges: string[];
 	editions: AlbumEdition[]; // base first; empty when there is only one
+	behind: AlbumBehind | null; // the other album of the package
 }
 
 export const load: PageServerLoad = async () => ({

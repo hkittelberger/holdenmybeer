@@ -145,7 +145,7 @@ test("copies: any copy's id opens the album, and its picks follow the song", asy
   const a = await one("c2");
   assert.equal(a.id, "c1");
   assert.equal(a.tracks[0].plays, 15);
-  assert.deepEqual(a.top_songs, ["o0"]);
+  assert.deepEqual(a.top_songs.map((s: { name: string }) => s.name), ["One"]);
   assert.deepEqual(a.editions, []);
 });
 
@@ -155,4 +155,55 @@ test("before the first grouping everything still loads; unknown id finds nothing
   assert.equal((await loadAlbums(db))[0].total_minutes, 300);
   assert.equal((await one("dx")).total_minutes, 800);
   assert.deepEqual(await loadAlbums(db, "nope"), []);
+});
+
+/** Two albums sharing one song, reviewed together, plus a deluxe of the back one. */
+async function pair(): Promise<void> {
+  await album("m", "Mezmerize", "2005-05-01", [["m1", "Intro One"], ["m2", "Both"]]);
+  await album("h", "Hypnotize", "2005-11-01", [["h1", "Attack"], ["h2", "Both"], ["h3", "Dreaming"]]);
+  await album("hx", "Hypnotize (Deluxe)", "2015-11-01", [["x1", "Attack"], ["x2", "Both"], ["x3", "Dreaming"], ["x4", "Extra"]]);
+  await album("solo", "Solo", "2010-01-01", [["s1", "Alone"], ["s2", "Alone Too"]]);
+  await play("m1", 10);
+  await play("m2", 20);
+  await play("h1", 30);
+  await play("s1", 50);
+  await db.query(`with r as (insert into reviews (rating, date_rated, top_songs, review_notes) values (9, '2024-01-01', '{h1,m1,h3}', 'Both') returning id)
+    insert into review_albums select a, id, p, r from r, (values ('m', 0, 'lead'), ('h', 1, 'package'), ('hx', 2, 'edition')) v(a, p, r)`);
+  await rate("solo", 7);
+  await regroup();
+}
+const shared = (a: Record<string, unknown>) =>
+  Object.fromEntries(["rating", "date_rated", "review_notes", "badges", "top_songs", "showcase_rank", "package_minutes"].map((k) => [k, a[k]]));
+
+test("a package is one row, ranked by both albums with shared songs counted once", async () => {
+  await pair();
+  const list = await loadAlbums(db);
+  assert.deepEqual(list.map((a: { id: string }) => a.id), ["m", "solo"]);
+  const [m, solo] = list;
+  assert.equal(m.behind.id, "h");
+  assert.equal(m.total_minutes, 30);
+  assert.equal(m.package_minutes, 60);
+  assert.equal(m.package_length_ms, 5 * 180000);
+  assert.deepEqual(m.badges, ["Top album of 2024"]); // alone, Mezmerize's 30 would lose to 50
+  assert.deepEqual([solo.behind, solo.package_minutes, solo.badges], [null, 50, []]);
+});
+
+test("either side of a package shows the same review and its own stats", async () => {
+  await pair();
+  const [m, h] = [await one("m"), await one("h")];
+  assert.deepEqual(shared(m), shared(h));
+  assert.deepEqual(h.top_songs.map((s: { name: string }) => s.name), ["Attack", "Intro One", "Dreaming"]);
+  assert.deepEqual([m.behind.id, h.behind.id], ["h", "m"]);
+  assert.deepEqual([m.total_minutes, h.total_minutes], [30, 50]);
+  assert.deepEqual([m.tracks.length, h.tracks.length], [2, 3]);
+  assert.deepEqual((await loadAlbums(db))[0], m);
+});
+
+test("a scored edition keeps its side of the package; an unscored one has none", async () => {
+  await pair();
+  assert.equal((await one("hx")).behind.id, "m");
+  assert.equal((await one("hx")).rating, 9);
+  await db.query("delete from review_albums where album_id = 'hx'");
+  const hx = await one("hx");
+  assert.deepEqual([hx.rating, hx.behind, hx.top_songs, hx.badges], [null, null, [], []]);
 });

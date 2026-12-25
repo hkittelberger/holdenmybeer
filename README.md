@@ -199,13 +199,18 @@ psql "$DATABASE_URL" -f migrations/0XX_name.sql
   `009` album totals · `010` settings + per-year playlists · `011` playlist
   track snapshots · `015` song merging and album editions (013
   and 014 were used by reverted work). After `015`, run
-  `select rebuild_songs();` once.
+  `select rebuild_songs();` once · `016` album packages: copies
+  `album_ratings` into `reviews` and `review_albums`, and points
+  `rebuild_songs()` at them (if `015` is ever run again, repeat the last block
+  of `016`).
 
 ### Tables at a glance
 
 `plays` (every listen, `source` = `export` | `live`) · `artists` `albums`
-`tracks` `track_artists` (metadata) · `album_ratings` (curator input:
-rating, date, top-3 songs, review, Top-5 slot) · `settings`
+`tracks` `track_artists` (metadata) · `reviews` (curator input:
+rating, date, top-3 songs, review, Top-5 slot) `review_albums` (which albums a
+review covers) · `album_ratings` (the ratings as they were before `016`; an
+unused backup) · `settings`
 `year_playlists` `year_playlist_tracks` · rollups: `daily_minutes`
 `monthly_artist_minutes` `yearly_album_minutes` `monthly_discovery` · song
 merging: `songs` `song_reviews` (derived) `song_overrides`
@@ -255,8 +260,37 @@ charts and Top Albums update on the next hourly run.
 To undo everything by hand: `delete from song_overrides; delete from
 edition_overrides; select rebuild_songs();`
 
-`npm run test:songs` tests all of this against scratch databases on the local
+`npm run test:songs` tests all of this, and album packages, against scratch databases on the local
 Docker Postgres.
+
+### Album packages
+
+One review can cover several albums, so a pair such as *Mezmerize* and
+*Hypnotize* shares one score, one review, one set of top songs and one Top 5
+slot. Nothing is copied: `reviews` holds the review, `review_albums` links the
+albums to it, and an album can be in only one review.
+
+| `role` | `position` | What |
+|---|---|---|
+| `lead` | 0 | the album in front; its release date is used in the ranking |
+| `package` | 1 | the album behind it |
+| `edition` | after those | another edition of either that gets the same score |
+
+- **Ranking, carousel, "Top album of the year":** one entry per review. A
+  package counts both albums' minutes, each song once. Editions add nothing.
+- **Popup:** shows the open album's own stats with the shared review. The back
+  cover switches albums; the small buttons switch editions.
+- **Stats:** Top Albums keeps the albums apart. "Albums rated" and the mean
+  score count reviews.
+
+Everything is set in the rating form at `/music/admin/edit`: **Package with
+another album**, and **Also apply this score to** when the album has other
+editions. If an album already has a review, the form shows it and asks before
+replacing it. Taking an album out of a package leaves the review with the lead
+and clears top songs that were only on the other album.
+
+The database allows more than two albums in a package; the site shows two.
+Reads are in `web/src/lib/server/album-detail.ts`, writes in `reviews.ts`.
 
 ### Keeping metadata fresh
 

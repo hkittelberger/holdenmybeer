@@ -6,7 +6,9 @@
 	import AlbumCarousel from '$lib/design/AlbumCarousel.svelte';
 	import AlbumDetailById from '$lib/design/AlbumDetailById.svelte';
 	import ArtistDetail from '$lib/design/ArtistDetail.svelte';
+	import { packageArtist } from '$lib/design/package';
 	import Sleeve from '$lib/design/Sleeve.svelte';
+	import StackedSleeve from '$lib/design/StackedSleeve.svelte';
 	import RangeSlider from '$lib/design/RangeSlider.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
@@ -72,7 +74,8 @@
 	const filtered = $derived.by(() => {
 		const q = search.trim().toLowerCase();
 		let out = data.albums.filter((a) => {
-			if (q && !`${a.name} ${a.artist}`.toLowerCase().includes(q)) return false;
+			const words = [a.name, a.artist, a.behind?.name, a.behind?.artist].join(' ');
+			if (q && !words.toLowerCase().includes(q)) return false;
 			const ry = a.release_date ? +a.release_date.slice(0, 4) : 0;
 			const dy = a.date_rated ? +a.date_rated.slice(0, 4) : 0;
 			if (ry && (ry < relLo || ry > relHi)) return false;
@@ -83,7 +86,7 @@
 		const dir = sortDir === 'asc' ? 1 : -1;
 		out = [...out].sort((a, b) => {
 			if (sortKey === 'rating') return ((a.rating ?? 0) - (b.rating ?? 0)) * dir;
-			if (sortKey === 'minutes') return (a.total_minutes - b.total_minutes) * dir;
+			if (sortKey === 'minutes') return (a.package_minutes - b.package_minutes) * dir;
 			const av = sortKey === 'release' ? a.release_date : a.date_rated;
 			const bv = sortKey === 'release' ? b.release_date : b.date_rated;
 			return ((av ?? '') < (bv ?? '') ? -1 : 1) * dir;
@@ -337,25 +340,35 @@
 								<span class="pl-3 font-mono text-[11px] text-ink-faintest">
 									{String(pageNum * perPage + i + 1).padStart(data.albums.length > 99 ? 3 : 2, '0')}
 								</span>
-								<span class="w-12 shrink-0 shadow-[0_4px_12px_rgba(24,32,26,.14)]">
-									<Sleeve
-										album={a}
-										cover={a.cover_url}
-										alt="{a.name} by {a.artist} — album cover"
-									/>
-								</span>
+								{#if a.behind}
+									<span class="w-12 shrink-0">
+										<StackedSleeve album={a} behind={a.behind} />
+									</span>
+								{:else}
+									<span class="w-12 shrink-0 shadow-[0_4px_12px_rgba(24,32,26,.14)]">
+										<Sleeve
+											album={a}
+											cover={a.cover_url}
+											alt="{a.name} by {a.artist} — album cover"
+										/>
+									</span>
+								{/if}
 								<span class="min-w-0">
+									<!-- a package's two titles share a line if they fit, else take one each -->
 									<span
-										class="u-caps block truncate font-display text-[15px] font-semibold tracking-[0.02em] text-ink"
+										class="u-caps flex flex-wrap gap-x-1.5 font-display text-[15px] font-semibold tracking-[0.02em] text-ink"
 										style="font-variation-settings:'wdth' 112"
 									>
-										{a.name}
+										<span class="max-w-full truncate">{a.name}</span>
+										{#if a.behind}
+											<span class="max-w-full truncate">+ {a.behind.name}</span>
+										{/if}
 									</span>
-									<span class="block truncate text-[13px] text-ink-muted">{a.artist}</span>
+									<span class="block truncate text-[13px] text-ink-muted">{packageArtist(a)}</span>
 									{#if mobile}
 										<span class="mt-0.5 block truncate font-mono text-[10px] text-ink-faintest">
 											{dateShort(a.release_date)} · {dateShort(a.date_rated)} · {fmt(
-												a.total_minutes
+												a.package_minutes
 											)}m
 										</span>
 									{/if}
@@ -366,7 +379,7 @@
 									>
 									<span class="font-mono text-[12px] text-ink-muted">{dateShort(a.date_rated)}</span
 									>
-									<span class="font-mono text-[12px] text-ink-muted">{fmt(a.total_minutes)}</span>
+									<span class="font-mono text-[12px] text-ink-muted">{fmt(a.package_minutes)}</span>
 								{/if}
 								<span class="justify-self-end">
 									<span
