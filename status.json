@@ -1,24 +1,29 @@
 {
-  "lastRunAt": "2026-12-25T17:07:25.285Z",
+  "lastRunAt": "2026-12-25T17:39:43.084Z",
   "fetched": 1,
   "inserted": 1,
   "skipped": 0,
   "metadata": {
-    "ranAt": "2026-12-25T17:07:25.425Z",
-    "ok": false,
-    "quotaHit": false,
-    "stoppedOn": "queue-empty",
+    "ranAt": "2026-12-25T17:39:43.156Z",
+    "ok": true,
+    "quotaHit": true,
+    "stoppedOn": "quota",
     "budget": 50,
-    "spent": 3,
+    "spent": 28,
     "tracks": {
       "resolved": 0,
+      "notFound": 1,
+      "remaining": 0
+    },
+    "tracklists": {
+      "resolved": 480,
       "notFound": 0,
-      "remaining": 1
+      "remaining": 2792
     },
     "artists": {
-      "resolved": 1,
-      "remaining": 25
+      "resolved": 0,
+      "remaining": 0
     },
-    "note": "resolved 0 track(s) (+0 unavailable) and 1 artist photo(s) in 3 call(s); 1 tracks + 25 photos left; stopped on queue-empty, rate ended at 2 req/s."
+    "note": "Spotify quota lock hit after 28 call(s) — resumes automatically when the rolling 24h window clears. 0 tracks + 2792 tracklists + 0 artist photos still to do."
   }
 }
