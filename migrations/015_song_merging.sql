@@ -238,6 +238,7 @@ begin
          (o.anchor_uri = t.uri) is true as pinned,
          case when o.anchor_uri <> t.uri then o.anchor_uri end as target,
          o.anchor_uri is not null and o.anchor_uri <> t.uri as decided,
+         (o.anchor_uri = t.uri) is true as settled,  -- kept separate by hand: no need to ask again
          case when o.anchor_uri = t.uri then t.uri end as song_key
   from tracks t
   left join albums al on al.id = t.album_id
@@ -350,6 +351,11 @@ begin
 
   create temporary table _rev (song_key text, against text, reason text) on commit drop;
 
+  loop  -- versions told to stay with a song that is kept separate
+    update _t a set settled = true from _t o where o.uri = a.target and o.settled and not a.settled;
+    exit when not found;
+  end loop;
+
   create temporary table _bucket on commit drop as
   select t.bucket from _t t group by 1
   having count(*) > 1 and bool_or(not pinned and not decided);
@@ -408,7 +414,7 @@ begin
     -- c. a new song; list it if another version of the title is already there
     update _t set song_key = uri where uri = x.uri;
     if exists (select 1 from _t m where m.bucket = x.bucket and m.uri <> x.uri
-                 and (m.decided or (m.song_key = m.uri and not m.pinned))) then
+                 and not m.settled and (m.decided or m.song_key = m.uri)) then
       insert into _rev
       select x.uri, m.uri,
              case when song_title_is_generic(x.title) then 'generic title'
@@ -445,15 +451,16 @@ begin
   update _a set fam = 'solo:' || id where id = canonical_id and fam is null;
 
   for x in
-    select a.canonical_id as id, tgt.canonical_id as tgt, o.is_base, o.decided_at
+    select a.canonical_id as id, tgt.canonical_id as tgt, o.is_base, o.decided_at,
+           o.family_album_id = o.album_id as alone
     from edition_overrides o
     join _a a on a.id = o.album_id
     left join _a tgt on tgt.id = o.family_album_id
     order by o.decided_at, o.album_id
   loop
-    if x.tgt = x.id then
+    if x.alone then
       update _a set fam = 'solo:' || id, fam_target = null where id = x.id;
-    elsif x.tgt is not null then
+    elsif x.tgt <> x.id then  -- equal once the two turn out to be copies: nothing to link
       update _a set fam = null, fam_target = x.tgt where id = x.id;
     end if;
     if x.is_base then
