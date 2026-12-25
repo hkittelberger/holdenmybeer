@@ -20,6 +20,7 @@ interface AlbumRow {
 	accent_1: string | null;
 	accent_2: string | null;
 	release_date: string | null;
+	role: 'lead' | 'package' | 'edition' | null; // its part in the review; null = not rated
 	rating: string | null; // null = not rated
 	date_rated: string | null;
 	review_notes: string | null;
@@ -75,14 +76,15 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			al.name, ar.name as artist, ar.id as artist_id, al.cover_url, al.accent_1, al.accent_2,
 			al.total_tracks, al.total_duration_ms,
 			to_char(al.release_date, 'YYYY-MM-DD') as release_date,
-			r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
+			ra.role, r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
 			r.review_notes, r.showcase_rank, r.top_songs
 		 from albums al
 		 left join artists ar on ar.id = al.primary_artist_id
-		 left join album_ratings r on r.album_id = al.id
+		 left join review_albums ra on ra.album_id = al.id
+		 left join reviews r on r.id = ra.review_id
 		 where coalesce(al.family_key, al.canonical_id, al.id) in (
 			select ${FAMILY} from albums
-			where id = $1 or id in (select album_id from album_ratings)
+			where id = $1 or id in (select album_id from review_albums)
 		 )
 		 order by al.release_date, al.name, al.id`,
 		[id]
@@ -100,7 +102,8 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 		);
 	};
 
-	const rated = albums.filter((a) => a.rating != null);
+	// one per review: the lead album stands for it
+	const rated = albums.filter((a) => a.role === 'lead');
 	const asked = albums.find((a) => a.id === id);
 	if (id !== null && !asked) return [];
 	const wanted = asked ? [shownCopy(asked.grp, asked.id)] : rated;

@@ -60,17 +60,18 @@ async function main(): Promise<void> {
            (select count(*) from albums)  as albums,
            (select count(*) from artists) as artists,
            (select count(*) from artists where image_url is not null) as artist_photos`);
-  await q("album_ratings (THE important one)", `
+  await q("reviews (THE important one)", `
     select count(*) n,
            count(*) filter (where showcase_rank is not null) as in_top5,
            count(*) filter (where review_notes is not null)  as with_notes,
            min(date_rated) as first_rated, max(date_rated) as last_rated
-    from album_ratings`);
+    from reviews`);
   await q("rating list", `
     select string_agg(
       coalesce(al.name,'?') || ' — ' || r.rating, ' · ' order by r.rating desc
     ) as ratings
-    from album_ratings r left join albums al on al.id = r.album_id`);
+    from reviews r join review_albums ra on ra.review_id = r.id and ra.role = 'lead'
+      join albums al on al.id = ra.album_id`);
   await q("settings / playlists", `
     select (select count(*) from settings)              as settings,
            (select count(*) from year_playlists)        as year_playlists,
@@ -82,7 +83,7 @@ async function main(): Promise<void> {
   await q("migrations applied (highest object)", `
     select string_agg(t, ', ' order by t) as present
     from (values ('plays'),('tracks'),('albums'),('artists'),('track_artists'),
-                 ('album_ratings'),('settings'),('year_playlists'),
+                 ('reviews'),('review_albums'),('settings'),('year_playlists'),
                  ('year_playlist_tracks'),('daily_minutes')) v(t)
     where to_regclass('public.'||t) is not null`);
 

@@ -230,7 +230,7 @@ async function albumsLike(db: PoolClient, where: string, args: unknown[]): Promi
 	const { rows } = await db.query<Placed>(
 		`select * from (
 			select al.id, coalesce(canonical_id, al.id) as grp, coalesce(family_key, canonical_id, al.id) as fam,
-				exists (select 1 from album_ratings r where r.album_id = al.id) as rated,
+				exists (select 1 from review_albums r where r.album_id = al.id) as rated,
 				to_char(release_date, 'YYYY-MM-DD') as released
 			from albums al) a
 		 where ${where} order by released nulls last, id`,
@@ -492,7 +492,8 @@ export async function loadFamily(pool: Pool, id: string): Promise<EditionFamily 
 			coalesce(al.family_key, al.canonical_id, al.id) as fam
 		 from albums al
 		 left join artists ar on ar.id = al.primary_artist_id
-		 left join album_ratings r on r.album_id = al.id
+		 left join review_albums ra on ra.album_id = al.id
+		 left join reviews r on r.id = ra.review_id
 		 where coalesce(al.family_key, al.canonical_id, al.id) =
 			(select coalesce(family_key, canonical_id, id) from albums where id = $1)
 		 order by al.release_date, al.id`,

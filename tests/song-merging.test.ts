@@ -30,7 +30,7 @@ before(async () => {
 });
 after(() => db.end());
 beforeEach(() =>
-  db.query(`truncate plays, track_artists, tracks, albums, artists, album_ratings, songs,
+  db.query(`truncate plays, track_artists, tracks, albums, artists, reviews, review_albums, songs,
             song_reviews, song_overrides, edition_overrides cascade`),
 );
 
@@ -310,7 +310,7 @@ scenario("identical copies become one; a rated copy stands for the album", async
   await album("c2", { name: "UTOPIA", date: "2023-07-28", total: 19 }, [{ uri: "b", title: "FE!N", plays: 4 }]);
   await rebuild();
   assert.deepEqual(await minutes(), { c2: 7 });
-  await db.query("insert into album_ratings (album_id, rating) values ('c1', 9)");
+  await db.query("with r as (insert into reviews (rating) values (9) returning id) insert into review_albums select 'c1', id, 0, 'lead' from r");
   await rebuild();
   assert.deepEqual(await minutes(), { c1: 7 });
 });

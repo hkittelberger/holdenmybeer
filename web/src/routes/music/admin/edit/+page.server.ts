@@ -1,14 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { COOKIE_NAME, tokenValid } from '$lib/server/auth';
 import { withPool } from '$lib/server/db';
-import {
-	deleteRating,
-	savePlaylists,
-	saveRating,
-	saveSetting,
-	setShowcase,
-	upsertAlbum
-} from '$lib/server/catalogue-write';
+import { savePlaylists, saveSetting, upsertAlbum } from '$lib/server/catalogue-write';
+import { deleteRating, saveRating, setShowcase } from '$lib/server/reviews';
 import { loadDecisions, loadReviews } from '$lib/server/song-decisions';
 import type { AlbumFull } from '$lib/spotify-types';
 import type { Actions, PageServerLoad } from './$types';
@@ -54,8 +48,9 @@ export const load: PageServerLoad = async ({ cookies }) => {
 			select al.id, al.name, ar.name as artist, al.cover_url, al.accent_1, al.accent_2,
 				r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
 				r.review_notes, r.showcase_rank, r.top_songs
-			from album_ratings r
-			join albums al on al.id = r.album_id
+			from reviews r
+			join review_albums ra on ra.review_id = r.id and ra.role = 'lead'
+			join albums al on al.id = ra.album_id
 			left join artists ar on ar.id = al.primary_artist_id
 			order by r.rating desc, al.name
 		`);
@@ -69,7 +64,7 @@ export const load: PageServerLoad = async ({ cookies }) => {
 		}>(`
 			select t.album_id, t.uri, t.name, t.track_number, t.disc_number
 			from tracks t
-			join album_ratings r on r.album_id = t.album_id
+			join review_albums ra on ra.album_id = t.album_id
 		`);
 
 		const yearsQ = pool.query<{ year: number }>(`

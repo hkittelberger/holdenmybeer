@@ -10,7 +10,7 @@ import { getPlaylist, playlistId } from './spotify';
 
 /**
  * Make sure a picked Spotify album (+ its primary artist + tracklist) exists
- * in the canonical tables, so `album_ratings.album_id` has something to point
+ * in the canonical tables, so `review_albums.album_id` has something to point
  * at and the catalogue's `join artists` / track-share list resolve.
  *
  * Timestamps (`last_refreshed`, `colors_refreshed`) are left NULL on purpose
@@ -88,63 +88,6 @@ export async function upsertAlbum(pool: Pool, a: AlbumFull): Promise<void> {
 			}
 		}
 
-		await client.query('commit');
-	} catch (e) {
-		await client.query('rollback');
-		throw e;
-	} finally {
-		client.release();
-	}
-}
-
-export interface RatingInput {
-	album_id: string;
-	rating: number;
-	date_rated: string | null;
-	top_songs: string[];
-	review_notes: string | null;
-}
-
-/** Upsert one album rating. Leaves `showcase_rank` untouched — the wheel
- *  editor owns that column. */
-export async function saveRating(pool: Pool, r: RatingInput): Promise<void> {
-	await pool.query(
-		`insert into album_ratings
-		   (album_id, rating, date_rated, top_songs, review_notes)
-		 values ($1, $2, $3, $4, $5)
-		 on conflict (album_id) do update set
-		   rating = excluded.rating,
-		   date_rated = excluded.date_rated,
-		   top_songs = excluded.top_songs,
-		   review_notes = excluded.review_notes,
-		   updated_at = now()`,
-		[r.album_id, r.rating, r.date_rated, r.top_songs, r.review_notes]
-	);
-}
-
-export async function deleteRating(pool: Pool, albumId: string): Promise<void> {
-	await pool.query(`delete from album_ratings where album_id = $1`, [albumId]);
-}
-
-/**
- * Set the Top-5 carousel order. `orderedIds` is 0–5 album ids, front first.
- * Clears every existing `showcase_rank` first so the unique partial index
- * can't collide mid-update.
- */
-export async function setShowcase(pool: Pool, orderedIds: string[]): Promise<void> {
-	const client = await pool.connect();
-	try {
-		await client.query('begin');
-		await client.query(
-			`update album_ratings set showcase_rank = null, updated_at = now()
-			 where showcase_rank is not null`
-		);
-		for (let i = 0; i < orderedIds.length && i < 5; i++) {
-			await client.query(
-				`update album_ratings set showcase_rank = $1, updated_at = now() where album_id = $2`,
-				[i + 1, orderedIds[i]]
-			);
-		}
 		await client.query('commit');
 	} catch (e) {
 		await client.query('rollback');

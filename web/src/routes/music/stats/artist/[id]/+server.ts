@@ -64,8 +64,8 @@ export const GET: RequestHandler = async ({ params, url }) => {
 					to_char(min(${NY}) filter (where ${COUNTED}), 'YYYY-MM-DD')               as first_listened,
 					coalesce(round(sum(${MS}) filter (where ${COUNTED}
 					   and ${inYear}) / 60000.0), 0)::text                                    as year_minutes,
-					(select count(*) from album_ratings r
-					   join albums al on al.id = r.album_id
+					(select count(distinct ra.review_id) from review_albums ra
+					   join albums al on al.id = ra.album_id
 					   where al.primary_artist_id = $1)::text                                as rated_count
 				 from artists a
 				 left join track_artists ta on ta.artist_id = a.id and ta.role = 'primary'
@@ -139,14 +139,19 @@ export const GET: RequestHandler = async ({ params, url }) => {
 				accent_1: string | null;
 				accent_2: string | null;
 			}>(
-				`select al.id, al.name, r.rating::text,
-					to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
-					to_char(al.release_date, 'YYYY-MM-DD') as release_date,
-					al.cover_url, al.accent_1, al.accent_2
-				 from album_ratings r
-				 join albums al on al.id = r.album_id
-				 where al.primary_artist_id = $1
-				 order by r.rating desc`,
+				// one row per review: the lead, or this artist's own album in it
+				`select * from (
+					select distinct on (r.id) r.id as review_id, al.id, al.name, r.rating::text,
+						to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
+						to_char(al.release_date, 'YYYY-MM-DD') as release_date,
+						al.cover_url, al.accent_1, al.accent_2
+					from reviews r
+					join review_albums ra on ra.review_id = r.id
+					join albums al on al.id = ra.album_id
+					where al.primary_artist_id = $1
+					order by r.id, ra.position
+				 ) one
+				 order by rating::numeric desc, review_id`,
 				[id]
 			)
 		]);

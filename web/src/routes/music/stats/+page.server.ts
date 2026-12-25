@@ -92,16 +92,16 @@ export const load: PageServerLoad = async ({ url }) => {
 					? pool.query<{ minutes: string; albums_rated: string; mean_score: string | null }>(
 							`select
 							(select coalesce(round(sum(minutes)),0)::text from daily_minutes)          as minutes,
-							(select count(*)::text from album_ratings)                                 as albums_rated,
-							(select to_char(avg(rating), 'FM990.00') from album_ratings)               as mean_score`
+							(select count(*)::text from reviews)                                       as albums_rated,
+							(select to_char(avg(rating), 'FM990.00') from reviews)                     as mean_score`
 						)
 					: pool.query<{ minutes: string; albums_rated: string; mean_score: string | null }>(
 							`select
 							(select coalesce(round(sum(minutes)),0)::text from daily_minutes
 							   where extract(year from day) = $1)                                   as minutes,
-							(select count(*)::text from album_ratings
+							(select count(*)::text from reviews
 							   where extract(year from date_rated) = $1)                            as albums_rated,
-							(select to_char(avg(rating), 'FM990.00') from album_ratings)            as mean_score`,
+							(select to_char(avg(rating), 'FM990.00') from reviews)                  as mean_score`,
 							[year]
 						),
 				pool.query<{ id: string; name: string; image_url: string | null; minutes: string }>(

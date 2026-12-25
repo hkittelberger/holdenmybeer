@@ -23,7 +23,7 @@ before(async () => {
 });
 after(() => db.end());
 beforeEach(() =>
-  db.query(`truncate plays, track_artists, tracks, albums, artists, album_ratings, songs,
+  db.query(`truncate plays, track_artists, tracks, albums, artists, reviews, review_albums, songs,
             song_reviews, song_overrides, edition_overrides cascade`),
 );
 
@@ -183,7 +183,7 @@ test("copies: same album, not a copy, undo; the rated one stands for it", async 
   await album("one", "Record", filler("a"));
   await album("two", "Rekord", filler("b"));
   await album("dx", "Record (Deluxe)", [...filler("c"), ["c9", "Bonus"]]);
-  await db.query("insert into album_ratings (album_id, rating) values ('one', 8)");
+  await db.query("with r as (insert into reviews (rating) values (8) returning id) insert into review_albums select 'one', id, 0, 'lead' from r");
   await regroup();
   assert.equal(await families(), "dx+one two");
   await applyDecisions(db, [{ op: "link", album: "two", to: "one" }]);

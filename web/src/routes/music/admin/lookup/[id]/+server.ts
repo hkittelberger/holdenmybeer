@@ -24,9 +24,10 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 		review_notes: string | null;
 		top_songs: string[] | null;
 	}>(
-		`select rating::text, to_char(date_rated, 'YYYY-MM-DD') as date_rated,
-		        review_notes, top_songs
-		 from album_ratings where album_id = $1`,
+		`select r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
+		        r.review_notes, r.top_songs
+		 from review_albums ra join reviews r on r.id = ra.review_id
+		 where ra.album_id = $1`,
 		[params.id]
 	);
 	const existing = existingR[0] ?? null;

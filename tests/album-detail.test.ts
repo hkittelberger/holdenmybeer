@@ -25,7 +25,7 @@ before(async () => {
 });
 after(() => db.end());
 beforeEach(async () => {
-  await db.query("truncate plays, track_artists, tracks, albums, artists, album_ratings, songs, edition_overrides cascade");
+  await db.query("truncate plays, track_artists, tracks, albums, artists, reviews, review_albums, songs, edition_overrides cascade");
   await db.query("insert into artists (id, uri, name) values ('A', 'A', 'A')");
 });
 
@@ -50,7 +50,7 @@ const play = (uri: string, n: number, at = "2020-06-10T12:00:00Z") =>
     [uri, n, at],
   );
 const rate = (id: string, rating: number, top: string[] = []) =>
-  db.query("insert into album_ratings (album_id, rating, date_rated, top_songs) values ($1, $2, '2024-01-01', $3)", [id, rating, top]);
+  db.query("with r as (insert into reviews (rating, date_rated, top_songs) values ($2, '2024-01-01', $3) returning id) insert into review_albums select $1, id, 0, 'lead' from r", [id, rating, top]);
 const regroup = () => db.query("select rebuild_songs()");
 const one = async (id: string) => (await loadAlbums(db, id))[0];
 
