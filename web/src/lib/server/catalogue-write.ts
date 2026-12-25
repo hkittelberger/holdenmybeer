@@ -42,8 +42,8 @@ export async function upsertAlbum(pool: Pool, a: AlbumFull): Promise<void> {
 			   release_date = coalesce(excluded.release_date, albums.release_date),
 			   cover_url = coalesce(excluded.cover_url, albums.cover_url),
 			   primary_artist_id = coalesce(excluded.primary_artist_id, albums.primary_artist_id),
-			   total_tracks = excluded.total_tracks,
-			   total_duration_ms = excluded.total_duration_ms`,
+			   total_tracks = coalesce(excluded.total_tracks, albums.total_tracks),
+			   total_duration_ms = coalesce(excluded.total_duration_ms, albums.total_duration_ms)`,
 			[
 				a.id,
 				a.uri,
@@ -66,12 +66,24 @@ export async function upsertAlbum(pool: Pool, a: AlbumFull): Promise<void> {
 				   track_number = excluded.track_number, disc_number = excluded.disc_number`,
 				[t.uri, t.id, t.name, a.id, t.duration_ms, t.track_number, t.disc_number]
 			);
-			if (a.artist_id) {
+			// One primary artist per track: the track's own lead artist, which on
+			// collaborative albums isn't the album's.
+			if (t.artist?.id) {
+				await client.query(
+					`insert into artists (id, uri, name) values ($1, $2, $3)
+					 on conflict (id) do nothing`,
+					[t.artist.id, t.artist.uri, t.artist.name]
+				);
+				await client.query(
+					`delete from track_artists
+					 where track_uri = $1 and role = 'primary' and artist_id <> $2`,
+					[t.uri, t.artist.id]
+				);
 				await client.query(
 					`insert into track_artists (track_uri, artist_id, role)
 					 values ($1, $2, 'primary')
-					 on conflict (track_uri, artist_id) do nothing`,
-					[t.uri, a.artist_id]
+					 on conflict (track_uri, artist_id) do update set role = 'primary'`,
+					[t.uri, t.artist.id]
 				);
 			}
 		}

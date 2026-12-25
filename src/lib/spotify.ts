@@ -5,9 +5,9 @@
  * app credentials, different grant type, no user context. Used by the BP2
  * metadata backfill and (later) the BP6 admin catalogue search.
  *
- * NOTE (2026-08): this app's quota only permits *single-resource* catalogue
- * endpoints. The batch forms (`/v1/tracks?ids=`, `/v1/artists?ids=`) return
- * 403 Forbidden. `/v1/tracks/{id}`, `/v1/artists/{id}`, `/v1/search` work.
+ * NOTE: batch endpoints (`/v1/albums?ids=` …) returned 403 for this app until
+ * Spotify's December 2026 change. `/v1/albums?ids=` is confirmed working as of
+ * 2026-12-24; callers should still handle ForbiddenError.
  */
 
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
@@ -44,6 +44,7 @@ export async function getAppToken(): Promise<string> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class NotFoundError extends Error {}
+export class ForbiddenError extends Error {}
 export class QuotaExceededError extends Error {
   retryAfterSec: number;
   constructor(retryAfterSec: number) {
@@ -109,6 +110,7 @@ export async function apiGet<T>(path: string, attempt = 0): Promise<T> {
   if (res.ok) return (await res.json()) as T;
 
   if (res.status === 404) throw new NotFoundError(path);
+  if (res.status === 403) throw new ForbiddenError(`GET ${path} failed: 403`);
 
   if (res.status === 429) {
     const retryAfter = Number(res.headers.get("Retry-After") ?? "2");
@@ -151,6 +153,7 @@ export interface SpotifyAlbum {
   release_date: string | null;
   release_date_precision: "day" | "month" | "year" | null;
   total_tracks: number | null;
+  album_type?: string | null;
   artists: SpotifyArtistRef[];
 }
 export interface SpotifyTrack {
@@ -173,7 +176,8 @@ export const idFromUri = (uri: string): string => uri.split(":")[2] ?? uri;
 
 /** Spotify release_date + precision → a Postgres-safe date string or null. */
 export function releaseDate(date: string | null, precision: string | null): string | null {
-  if (!date) return null;
+  // removed releases come back dated "0000", which Postgres rejects
+  if (!date || date.startsWith("0000")) return null;
   if (precision === "day") return date;
   if (precision === "month") return `${date}-01`;
   if (precision === "year") return `${date}-01-01`;

@@ -93,6 +93,10 @@ interface AlbumTrack {
 	disc_number: number | null;
 	artists: ArtistRef[];
 }
+interface TrackPage {
+	items: AlbumTrack[];
+	next: string | null;
+}
 
 /** release_date + precision → a Postgres-safe `YYYY-MM-DD` or null. */
 export function toDate(date: string | null, precision: string | null): string | null {
@@ -187,14 +191,27 @@ export async function getPlaylist(id: string): Promise<PlaylistSnapshot> {
 
 /** `/v1/albums/{id}` — full record incl. tracklist, for autofill + track rows. */
 export async function getAlbumFull(id: string): Promise<AlbumFull> {
-	const a = await apiGet<AlbumObj & { tracks: { items: AlbumTrack[] } }>(`/albums/${id}`);
-	const tracks = (a.tracks?.items ?? []).map((t) => ({
+	const a = await apiGet<AlbumObj & { tracks: TrackPage }>(`/albums/${id}`);
+	const items = [...(a.tracks?.items ?? [])];
+	// The album record carries only the first 50 tracks. If a later page fails
+	// this throws, and the form falls back to its "no tracklist" state rather
+	// than saving a cut-off album.
+	let more = !!a.tracks?.next;
+	while (more) {
+		const page = await apiGet<TrackPage>(`/albums/${id}/tracks?limit=50&offset=${items.length}`);
+		items.push(...page.items);
+		more = !!page.next && page.items.length > 0;
+	}
+	const tracks = items.map((t) => ({
 		uri: t.uri,
 		id: t.id,
 		name: t.name,
 		duration_ms: t.duration_ms,
 		track_number: t.track_number,
-		disc_number: t.disc_number
+		disc_number: t.disc_number,
+		artist: t.artists?.[0]
+			? { id: t.artists[0].id, uri: t.artists[0].uri, name: t.artists[0].name }
+			: null
 	}));
 	return {
 		...hitFrom(a),

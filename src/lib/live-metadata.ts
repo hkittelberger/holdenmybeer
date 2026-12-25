@@ -6,7 +6,7 @@ import type { Client } from "pg";
  *
  * Same shape as migrations/004_backfill_metadata_from_raw.sql, scoped to
  * live rows whose track isn't resolved yet, and safe to run every hour:
- * every write is ON CONFLICT DO NOTHING, so it never clobbers the richer
+ * writes never overwrite a stored value, so it never clobbers the richer
  * `last_refreshed` / `image_url` that the BP2 API backfill sets.
  *
  * Statements run in FK order (artists → albums → tracks → track_artists) as
@@ -45,23 +45,26 @@ export async function upsertLiveMetadataFromRaw(client: Client): Promise<void> {
   `);
 
   await client.query(/* sql */ `
-    insert into albums (id, uri, name, release_date, cover_url, primary_artist_id, total_tracks, last_refreshed)
+    insert into albums (id, uri, name, release_date, cover_url, primary_artist_id, total_tracks, album_type, last_refreshed)
     select distinct on (raw->'track'->'album'->>'id')
       raw->'track'->'album'->>'id',
       raw->'track'->'album'->>'uri',
       raw->'track'->'album'->>'name',
+      case when raw->'track'->'album'->>'release_date' like '0000%' then null else
       case raw->'track'->'album'->>'release_date_precision'
         when 'day'   then (raw->'track'->'album'->>'release_date')::date
         when 'month' then ((raw->'track'->'album'->>'release_date') || '-01')::date
         when 'year'  then ((raw->'track'->'album'->>'release_date') || '-01-01')::date
-      end,
+      end end,
       raw->'track'->'album'->'images'->0->>'url',
       raw->'track'->'album'->'artists'->0->>'id',
       (raw->'track'->'album'->>'total_tracks')::int,
+      raw->'track'->'album'->>'album_type',
       null::timestamptz
     from _new_live
     where raw->'track'->'album'->>'id' is not null
-    on conflict (id) do nothing
+    on conflict (id) do update set album_type = excluded.album_type
+      where albums.album_type is null and excluded.album_type is not null
   `);
 
   await client.query(/* sql */ `

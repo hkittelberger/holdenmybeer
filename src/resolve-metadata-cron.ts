@@ -4,7 +4,7 @@
  *
  * Why a drip instead of one big run: this Spotify app is in Development
  * Mode. Its per-resource catalogue endpoints share a small rolling-24h
- * quota (a few hundred to ~1k requests) and every batch endpoint 403s, so a
+ * quota (a few hundred to ~1k requests) and (until December 2026) every batch endpoint 403'd, so a
  * single pass over the ~10k distinct export tracks either takes weeks of
  * babysat daily runs or trips a ~24h `QUOTA_EXCEEDED` lock. Spreading a
  * fixed budget of calls across the 24 hourly cron runs keeps each run well
@@ -24,8 +24,8 @@
  *   - it merges a `metadata` block into status.json describing the run.
  *
  * Budget: `METADATA_BUDGET` env (default 120) = max Spotify calls per run.
- * Tracks are resolved first, most-played-first; any leftover budget goes to
- * artist photos, also most-played-first. A `QUOTA_EXCEEDED` lock or an
+ * Tracks are resolved first, then full album tracklists (20 albums per call),
+ * then artist photos, each most-played-first. A `QUOTA_EXCEEDED` lock or an
  * 8-minute wall-clock deadline stops the run cleanly and it resumes next
  * hour (the work queue is `tracks.uri IS NULL` / `artists.image_url IS
  * NULL`, so a partial run just means fewer left).
@@ -46,6 +46,7 @@ import {
   type SpotifyArtist,
   type SpotifyTrack,
 } from "./lib/spotify.js";
+import { fetchTracklists, tracklistsRemaining } from "./lib/album-tracklists.js";
 import { pgConnectionString } from "./lib/pg-conn.js";
 
 const BUDGET = Math.max(0, Number(process.env.METADATA_BUDGET ?? 120));
@@ -60,6 +61,7 @@ interface MetadataStatus {
   budget: number;
   spent: number;
   tracks: { resolved: number; notFound: number; remaining: number };
+  tracklists: { resolved: number; notFound: number; remaining: number };
   artists: { resolved: number; remaining: number };
   note: string;
 }
@@ -97,12 +99,13 @@ async function writeTrack(client: Client, uri: string, t: SpotifyTrack): Promise
     }
     await client.query(
       `insert into albums
-         (id, uri, name, release_date, cover_url, primary_artist_id, total_tracks, last_refreshed)
-       values ($1, $2, $3, $4::date, $5, $6, $7, now())
+         (id, uri, name, release_date, cover_url, primary_artist_id, total_tracks, album_type, last_refreshed)
+       values ($1, $2, $3, $4::date, $5, $6, $7, $8, now())
        on conflict (id) do update set
          uri = excluded.uri, name = excluded.name, release_date = excluded.release_date,
          cover_url = excluded.cover_url, primary_artist_id = excluded.primary_artist_id,
-         total_tracks = excluded.total_tracks, last_refreshed = now()`,
+         total_tracks = excluded.total_tracks,
+         album_type = coalesce(excluded.album_type, albums.album_type), last_refreshed = now()`,
       [
         album.id,
         album.uri,
@@ -111,6 +114,7 @@ async function writeTrack(client: Client, uri: string, t: SpotifyTrack): Promise
         album.images?.[0]?.url ?? null,
         albumArtist?.id ?? null,
         album.total_tracks ?? null,
+        album.album_type ?? null,
       ],
     );
     await client.query(
@@ -145,7 +149,7 @@ async function writeTrack(client: Client, uri: string, t: SpotifyTrack): Promise
 }
 
 /**
- * A track Spotify 404s (removed / region-locked / relinked away). Insert a
+ * A track Spotify 404s or returns blank (removed / region-locked). Insert a
  * minimal `tracks` row — real name from the play's own export metadata,
  * no id/album — so it leaves the `tracks.uri IS NULL` work queue and the
  * drip doesn't spend budget retrying it every hour. To retry the dead set
@@ -175,6 +179,7 @@ async function main(): Promise<void> {
     budget: BUDGET,
     spent: 0,
     tracks: { resolved: 0, notFound: 0, remaining: 0 },
+    tracklists: { resolved: 0, notFound: 0, remaining: 0 },
     artists: { resolved: 0, remaining: 0 },
     note: "",
   };
@@ -203,6 +208,17 @@ async function main(): Promise<void> {
   }
 
   setRps(RPS);
+  // every call that reaches Spotify counts once, whatever becomes of its result
+  const get = async <T>(path: string): Promise<T> => {
+    try {
+      const body = await apiGet<T>(path);
+      status.spent++;
+      return body;
+    } catch (err) {
+      if (!(err instanceof QuotaExceededError)) status.spent++;
+      throw err;
+    }
+  };
   const deadline = Date.now() + DEADLINE_MS;
   const client = new Client({
     connectionString: pgConnectionString(dbUrl),
@@ -236,8 +252,9 @@ async function main(): Promise<void> {
         break;
       }
       try {
-        const t = await apiGet<SpotifyTrack>(`/tracks/${idFromUri(track_uri)}`);
-        status.spent++;
+        const t = await get<SpotifyTrack>(`/tracks/${idFromUri(track_uri)}`);
+        // removed uploads come back as a 200 with a blank name and no length
+        if (!t.name?.trim()) throw new NotFoundError(track_uri);
         await writeTrack(client, track_uri, t);
         status.tracks.resolved++;
       } catch (err) {
@@ -246,7 +263,6 @@ async function main(): Promise<void> {
           status.stoppedOn = "quota";
           break;
         }
-        status.spent++;
         if (err instanceof NotFoundError) {
           status.tracks.notFound++;
           await markTrackUnresolvable(client, track_uri);
@@ -257,7 +273,27 @@ async function main(): Promise<void> {
       }
     }
 
-    // ---- phase 2: artist photos, most-played first -------------------------
+    // ---- phase 2: full album tracklists, most-played first ------------------
+    // Its own try/catch: a failure here must not cost the photos or the counts.
+    if (!status.quotaHit && status.spent < BUDGET && Date.now() < deadline) {
+      try {
+        const run = await fetchTracklists(client, {
+          get,
+          callsLeft: () => BUDGET - status.spent,
+          pastDeadline: () => Date.now() > deadline,
+        });
+        status.tracklists.resolved = run.resolved;
+        status.tracklists.notFound = run.notFound;
+        if (run.failed) status.ok = false;
+        if (run.stoppedOn) status.stoppedOn = run.stoppedOn;
+        if (run.stoppedOn === "quota") status.quotaHit = true;
+      } catch (err) {
+        status.ok = false;
+        console.error("tracklist phase failed:", err);
+      }
+    }
+
+    // ---- phase 3: artist photos, most-played first -------------------------
     if (!status.quotaHit && status.spent < BUDGET && Date.now() < deadline) {
       const { rows: artistQueue } = await client.query<{ id: string }>(
         `select a.id
@@ -281,8 +317,7 @@ async function main(): Promise<void> {
           break;
         }
         try {
-          const a = await apiGet<SpotifyArtist>(`/artists/${id}`);
-          status.spent++;
+          const a = await get<SpotifyArtist>(`/artists/${id}`);
           await client.query(
             `update artists set uri = $2, name = $3, image_url = $4, last_refreshed = now()
               where id = $1`,
@@ -295,7 +330,6 @@ async function main(): Promise<void> {
             status.stoppedOn = "quota";
             break;
           }
-          status.spent++;
           if (err instanceof NotFoundError) {
             await client.query(`update artists set last_refreshed = now() where id = $1`, [id]);
           } else {
@@ -314,11 +348,14 @@ async function main(): Promise<void> {
              left join tracks t on t.uri = p.track_uri
             where t.uri is null and p.track_uri like 'spotify:track:%'
             group by p.track_uri) q)                                    as tracks_left,
-         (select count(*)::int from artists
-           where image_url is null and last_refreshed is null)          as artists_left`,
+         (select count(*)::int from artists a
+           where a.image_url is null and a.last_refreshed is null
+             and exists (select 1 from track_artists ta join plays p on p.track_uri = ta.track_uri
+                          where ta.artist_id = a.id and ta.role = 'primary')) as artists_left`,
     );
     status.tracks.remaining = rows[0]?.tracks_left ?? 0;
     status.artists.remaining = rows[0]?.artists_left ?? 0;
+    status.tracklists.remaining = await tracklistsRemaining(client);
   } catch (err) {
     status.ok = false;
     status.stoppedOn = "error";
@@ -335,12 +372,15 @@ async function main(): Promise<void> {
     status.note =
       `Spotify quota lock hit after ${status.spent} call(s) — resumes automatically when the ` +
       `rolling 24h window clears. ${status.tracks.remaining} tracks + ` +
+      `${status.tracklists.remaining} tracklists + ` +
       `${status.artists.remaining} artist photos still to do.`;
   } else {
     status.note =
-      `resolved ${status.tracks.resolved} track(s) (+${status.tracks.notFound} unavailable) and ` +
+      `resolved ${status.tracks.resolved} track(s) (+${status.tracks.notFound} unavailable), ` +
+      `${status.tracklists.resolved} tracklist(s) and ` +
       `${status.artists.resolved} artist photo(s) in ${status.spent} call(s); ` +
-      `${status.tracks.remaining} tracks + ${status.artists.remaining} photos left` +
+      `${status.tracks.remaining} tracks + ${status.tracklists.remaining} tracklists + ` +
+      `${status.artists.remaining} photos left` +
       (runsLeft ? ` ≈ ${runsLeft} more hourly runs` : "") +
       `; stopped on ${status.stoppedOn}, rate ended at ${th.reqPerSec} req/s.`;
   }
