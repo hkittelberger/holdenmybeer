@@ -188,7 +188,7 @@
 		<SectionHeader
 			kicker="Section A — My Shelf"
 			title="Five records above the rest"
-			aside="Hand-picked, re-ordered rarely. Drag the band or use the arrows."
+			aside="Hand-picked, re-ordered rarely."
 		/>
 		<AlbumCarousel albums={showcase} bind:hero={heroIndex} onopen={open} />
 	{/if}
