@@ -248,10 +248,10 @@ Every song has one home album, and all its minutes go there.
 
 **Undoing a merge:** at `/music/admin/edit`,
 
-- find the song under **Merged songs** and choose **Split these two**, or with
+- search for the song under **Merging → Merged songs** and choose **Split these two**, or with
   more than two versions, **Remove from this song** on the one that doesn't
   belong. It won't merge again by itself.
-- under **Your decisions**, **Undo** returns a manual decision to automatic
+- under **Merging → Undo a past change**, **Undo** returns a manual decision to automatic
   matching.
 
 Popups and Top Songs follow right away, apart from a few minutes of caching. The

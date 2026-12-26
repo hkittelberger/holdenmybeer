@@ -226,6 +226,6 @@ test("search: by title, artist or album, with odd characters taken literally", a
   await regroup();
   assert.equal((await searchSongs(db, "song_")).length, 1);
   assert.equal((await searchSongs(db, "%")).length, 8);
-  assert.deepEqual(await searchSongs(db, ""), []); // nothing merged yet
+  assert.deepEqual(await searchSongs(db, ""), []);
   assert.equal((await searchLibraryAlbums(db, "zed"))[0].id, "lp");
 });

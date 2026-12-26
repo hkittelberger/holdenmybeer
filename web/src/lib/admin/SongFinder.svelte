@@ -2,14 +2,16 @@
 	import { mmss } from '$lib/design/tokens';
 	import type { SongWithVersions } from '$lib/song-tools';
 	import { getJson, plural, type DecisionQueue } from './decisions.svelte';
-	import { field, label, outline, panel, pendingNote, solid } from './styles';
+	import { field, label, outline, pendingNote, solid } from './styles';
 	import Thumb from './Thumb.svelte';
-	import ToolHeading from './ToolHeading.svelte';
 
 	let { queue }: { queue: DecisionQueue } = $props();
 
 	let query = $state('');
-	let songs = $state<SongWithVersions[] | null>(null);
+	const STEP = 5;
+	let shown = $state(STEP);
+	let songs = $state<SongWithVersions[] | null>(null); // null = nothing searched yet
+	let input: HTMLInputElement;
 	let failed = $state('');
 	/** the song being merged into another one by hand */
 	let moving = $state<SongWithVersions | null>(null);
@@ -20,6 +22,11 @@
 		const q = query.trim();
 		void queue.version;
 		const mine = ++latest;
+		if (q.length < 2) {
+			songs = null;
+			failed = '';
+			return;
+		}
 		const t = setTimeout(async () => {
 			try {
 				const found = await getJson<SongWithVersions[]>(
@@ -32,41 +39,56 @@
 		}, 250);
 		return () => clearTimeout(t);
 	});
+	$effect(() => {
+		void query;
+		shown = STEP;
+	});
+
+	function startMoving(s: SongWithVersions) {
+		moving = s;
+		query = '';
+		input.focus();
+	}
 </script>
 
-<ToolHeading title="Merged songs" note="Split a version off, or merge two songs by hand" />
-<div class={panel}>
-	<label class="block">
-		<span class={label}>Search songs</span>
-		<input type="search" bind:value={query} placeholder="song, artist or album" class={field} />
-	</label>
+<label class="block">
+	<span class={label}>Merged songs</span>
+	<input
+		bind:this={input}
+		type="search"
+		bind:value={query}
+		placeholder="song, artist or album"
+		class={field}
+	/>
+</label>
 
+<div
+	class="sm:order-1 sm:col-span-2 {moving || failed || query.trim().length >= 2 ? '' : 'hidden'}"
+>
 	{#if moving}
 		<div
-			class="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-copper bg-copper-wash px-3 py-2"
+			class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-copper bg-copper-wash px-3 py-2"
 		>
 			<p class="text-[13px]">
-				Merging “{moving.name}” by {moving.artist ?? 'unknown'}. Find the song it belongs to and
-				choose Merge here.
+				Merging “{moving.name}” by {moving.artist ?? 'unknown'}. Search for the song it belongs to
+				and choose Merge here.
 			</p>
 			<button type="button" class={outline} onclick={() => (moving = null)}>Cancel</button>
 		</div>
 	{/if}
 
 	{#if failed}
-		<p role="alert" class="mt-3 text-[13px] text-copper">{failed}</p>
+		<p role="alert" class="text-[13px] text-copper">{failed}</p>
 	{:else if songs === null}
-		<p class="mt-3 text-[13px] text-ink-muted">Loading songs…</p>
+		{#if query.trim().length >= 2}
+			<p class="text-[13px] text-ink-muted">Searching songs…</p>
+		{/if}
 	{:else}
-		<p class="mt-4 text-[12px] text-ink-muted">
-			{#if query.trim()}
-				{songs.length === 20 ? 'First 20 matches' : plural(songs.length, 'match', 'matches')}
-			{:else}
-				Your most played merged songs
-			{/if}
+		<p class="text-[12px] text-ink-muted">
+			{songs.length === 20 ? 'First 20 songs, merged ones on top' : plural(songs.length, 'song')}
 		</p>
 		<ul>
-			{#each songs as s (s.key)}
+			{#each songs.slice(0, shown) as s (s.key)}
 				{@const mark = queue.marks[`song:${s.key}`]}
 				<li class="border-b border-rule py-3 last:border-0" aria-busy={!!mark}>
 					<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -82,7 +104,7 @@
 						{#if mark}
 							<span class={pendingNote}>{mark}</span>
 						{:else if !moving}
-							<button type="button" class={outline} onclick={() => (moving = s)}>
+							<button type="button" class={outline} onclick={() => startMoving(s)}>
 								Merge into…
 							</button>
 						{:else if moving.key !== s.key}
@@ -95,6 +117,7 @@
 										song: moving!.key,
 										into: s.key
 									});
+									query = moving!.name;
 									moving = null;
 								}}>Merge here</button
 							>
@@ -152,5 +175,10 @@
 				</li>
 			{/each}
 		</ul>
+		{#if songs.length > shown}
+			<button type="button" class={outline} onclick={() => (shown = songs!.length)}>
+				Show {songs.length - shown} more
+			</button>
+		{/if}
 	{/if}
 </div>

@@ -3,9 +3,8 @@
 	import type { AlbumChoice, EditionFamily } from '$lib/song-tools';
 	import type { AlbumSearchHit } from '$lib/spotify-types';
 	import { getJson, plural, type DecisionQueue } from './decisions.svelte';
-	import { field, label, outline, panel, pendingNote, solid } from './styles';
+	import { field, label, outline, pendingNote, solid } from './styles';
 	import Thumb from './Thumb.svelte';
-	import ToolHeading from './ToolHeading.svelte';
 
 	let { queue }: { queue: DecisionQueue } = $props();
 
@@ -163,15 +162,17 @@
 	</li>
 {/snippet}
 
-<ToolHeading title="Editions" note="Deluxe versions, director's cuts and re-releases" />
-<div class={panel}>
-	{#if !albumId}
-		<label class="block">
-			<span class={label}>Find an album in your library</span>
-			<input type="search" bind:value={query} placeholder="album or artist" class={field} />
-		</label>
+<label class="block">
+	<span class={label}>Album editions</span>
+	<input type="search" bind:value={query} placeholder="album or artist" class={field} />
+</label>
+
+<div
+	class="sm:order-1 sm:col-span-2 {albumId || failed || query.trim().length >= 2 ? '' : 'hidden'}"
+>
+	{#if query.trim().length >= 2 || !albumId}
 		{#if found.length}
-			<div class="mt-2.5 overflow-hidden rounded-sm border border-border-disabled">
+			<div class="overflow-hidden rounded-sm border border-border-disabled">
 				{#each found as a (a.id)}
 					<button
 						type="button"
@@ -183,7 +184,7 @@
 				{/each}
 			</div>
 		{:else if query.trim().length >= 2 && !failed}
-			<p class="mt-2.5 text-[13px] text-ink-muted">No album found yet.</p>
+			<p class="text-[13px] text-ink-muted">No album found yet.</p>
 		{/if}
 	{:else if !family}
 		<p class="text-[13px] text-ink-muted">Loading editions…</p>
@@ -194,7 +195,7 @@
 					? plural(family.editions.length, 'edition')
 					: 'No other editions yet'}
 			</p>
-			<button type="button" class={outline} onclick={close}>Pick another album</button>
+			<button type="button" class={outline} onclick={close}>Close</button>
 		</div>
 		<ul class="mt-2">
 			{#each family.editions as e (e.id)}

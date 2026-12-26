@@ -2,12 +2,10 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import DecisionList from '$lib/admin/DecisionList.svelte';
-	import EditionTools from '$lib/admin/EditionTools.svelte';
+	import MergeTools from '$lib/admin/MergeTools.svelte';
 	import RatingForm from '$lib/admin/RatingForm.svelte';
 	import SaveButton from '$lib/admin/SaveButton.svelte';
-	import ReviewList from '$lib/admin/ReviewList.svelte';
-	import SongFinder from '$lib/admin/SongFinder.svelte';
+	import { outline } from '$lib/admin/styles';
 	import { DecisionQueue } from '$lib/admin/decisions.svelte';
 	import Sleeve from '$lib/design/Sleeve.svelte';
 	import Seo from '$lib/components/Seo.svelte';
@@ -131,29 +129,18 @@
 />
 
 <div class="mx-auto max-w-[920px] px-[22px] py-10">
-	<!-- admin mode bar -->
-	<div
-		class="flex flex-wrap items-center justify-between gap-3 rounded-[3px] border border-ink bg-ink px-4 py-3 text-paper"
-	>
-		<span class="u-caps font-mono text-[10px] tracking-[0.16em]"
-			>Curator tools · writes to the live index</span
+	<!-- ══ add / edit an album ══════════════════════════════════════════ -->
+	<div class="flex items-start justify-between gap-4">
+		<h2
+			class="u-caps font-display text-[26px] font-bold"
+			style="font-variation-settings:'wdth' 116"
 		>
+			Add / edit an album
+		</h2>
 		<form method="POST" action="/music/admin?/logout" use:enhance>
-			<button
-				class="u-caps rounded-sm border border-ink-faint px-3 py-1.5 font-mono text-[10px] tracking-[0.12em] hover:border-copper-light hover:text-copper-light"
-			>
-				Lock
-			</button>
+			<button class="{outline} whitespace-nowrap">Log out</button>
 		</form>
 	</div>
-
-	<!-- ══ add / edit an album ══════════════════════════════════════════ -->
-	<h2
-		class="u-caps mt-8 font-display text-[26px] font-bold"
-		style="font-variation-settings:'wdth' 116"
-	>
-		Add / edit an album
-	</h2>
 	<p class="u-caps font-mono text-[10px] tracking-[0.1em] text-ink-faint">
 		Step 1 — look up. Step 2 — rate.
 	</p>
@@ -293,14 +280,7 @@
 	</form>
 
 	<!-- ══ songs and editions ═════════════════════════════════════════ -->
-	<p class="mt-10 border-t border-rule pt-5 text-[13px] text-ink-muted">
-		Songs are merged across releases automatically. Your decisions below apply right away; the
-		charts update on the next hourly run.
-	</p>
-	<ReviewList reviews={data.reviews} {queue} />
-	<SongFinder {queue} />
-	<EditionTools {queue} />
-	<DecisionList decisions={data.decisions} {queue} />
+	<MergeTools reviews={data.reviews} decisions={data.decisions} {queue} />
 
 	<!-- ══ yearly playlist links ══════════════════════════════════════ -->
 	<h2
