@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import PackageCovers from './PackageCovers.svelte';
 	import Sleeve from './Sleeve.svelte';
 	import { focusTrap } from '$lib/actions/focusTrap';
@@ -154,6 +155,14 @@
 							Reviewed together with {album.behind.name}
 						</p>
 					{/if}
+					{#if page.data.isAdmin}
+						<a
+							href="/music/admin/edit?album={album.id}"
+							class="u-caps mt-3 inline-flex min-h-9 items-center rounded-[2px] border border-copper-light/60 px-3 py-1 font-mono text-[11px] tracking-[0.1em] text-copper-light transition-colors duration-150 hover:bg-copper-light hover:text-ink"
+						>
+							{album.rating == null ? 'Rate this album' : 'Edit rating'}
+						</a>
+					{/if}
 				</div>
 			</div>
 
@@ -187,15 +196,15 @@
 
 			{#if album.badges.length}
 				<div class="mt-5 flex flex-wrap gap-2">
-					{#each album.badges as b, i (b)}
+					{#each album.badges as b (b.text)}
 						<span
-							class="u-caps rounded-full border px-3 py-1 font-mono text-[10px] tracking-[0.1em] {i ===
-								0 && b.startsWith('All-time')
+							class="u-caps rounded-full border px-3 py-1 font-mono text-[10px] tracking-[0.1em] {b.kind ===
+							'ranked'
 								? 'border-copper-light/50 bg-copper-light/12 text-copper-light'
 								: 'border-white/20 text-white/70'}"
 						>
-							{b.startsWith('All-time') ? '★' : '◆'}
-							{b}
+							<span aria-hidden="true">{b.kind === 'ranked' ? '★' : '◆'}</span>
+							{b.text}
 						</span>
 					{/each}
 				</div>

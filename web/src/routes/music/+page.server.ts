@@ -35,6 +35,12 @@ export interface TopSong {
 	duration_ms: number;
 }
 
+export interface AlbumBadge {
+	/** ranked = a place in the hand-picked Top 5; played = a year's most played */
+	kind: 'ranked' | 'played';
+	text: string;
+}
+
 export interface CatalogueAlbum {
 	id: string;
 	name: string;
@@ -59,7 +65,7 @@ export interface CatalogueAlbum {
 	total_tracks: number; // may exceed tracks.length until metadata resolves
 	top_songs: TopSong[]; // the review's, whichever of its albums they are on
 	tracks: CatalogueTrack[];
-	badges: string[];
+	badges: AlbumBadge[];
 	editions: AlbumEdition[]; // base first; empty when there is only one
 	behind: AlbumBehind | null; // the other album of the package
 }

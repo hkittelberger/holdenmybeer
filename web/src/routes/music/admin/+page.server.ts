@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { COOKIE_NAME, mintToken, passwordOk, tokenValid } from '$lib/server/auth';
+import { COOKIE_NAME, COOKIE_PATH, mintToken, passwordOk, tokenValid } from '$lib/server/auth';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
@@ -55,7 +55,7 @@ export const actions: Actions = {
 		attempts.delete(ip);
 		const token = await mintToken();
 		cookies.set(token.name, token.value, {
-			path: '/music/admin',
+			path: COOKIE_PATH,
 			httpOnly: true,
 			secure: true,
 			sameSite: 'lax',
@@ -65,6 +65,8 @@ export const actions: Actions = {
 	},
 
 	logout: async ({ cookies }) => {
+		cookies.delete(COOKIE_NAME, { path: COOKIE_PATH });
+		// logins from before the cookie covered all of /music
 		cookies.delete(COOKIE_NAME, { path: '/music/admin' });
 		throw redirect(303, '/music/admin');
 	}

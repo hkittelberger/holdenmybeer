@@ -1,8 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 	import DecisionList from '$lib/admin/DecisionList.svelte';
 	import EditionTools from '$lib/admin/EditionTools.svelte';
 	import RatingForm from '$lib/admin/RatingForm.svelte';
+	import SaveButton from '$lib/admin/SaveButton.svelte';
 	import ReviewList from '$lib/admin/ReviewList.svelte';
 	import SongFinder from '$lib/admin/SongFinder.svelte';
 	import { DecisionQueue } from '$lib/admin/decisions.svelte';
@@ -27,6 +30,11 @@
 
 	// ── add / edit an album ────────────────────────────────────────────────
 	let ratingForm: RatingForm;
+	// "Rate this album" in an album popup links here with the album's id
+	onMount(() => {
+		const id = page.url.searchParams.get('album');
+		if (id) ratingForm.open(id);
+	});
 	function editRecord(r: ReviewRecord) {
 		ratingForm.edit(r);
 		document.getElementById('album-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -95,14 +103,21 @@
 
 	const msg = (scope: string): FormMsg | null => {
 		const f = form as FormMsg | null;
-		return f && f.scope === scope ? f : null;
+		return f && f.scope === scope && !busy[scope] ? f : null;
 	};
 
 	// keep the bound form fields intact after a save (don't native-reset)
-	const keepValues =
-		() =>
-		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) =>
-			update({ reset: false });
+	let busy = $state<Record<string, boolean>>({});
+	const keepValues = (scope: string) => () => {
+		busy[scope] = true;
+		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			try {
+				await update({ reset: false });
+			} finally {
+				busy[scope] = false;
+			}
+		};
+	};
 </script>
 
 <Seo title="Curator Tools" description="Private curator tools." path="/music/admin/edit" noindex />
@@ -198,7 +213,7 @@
 	<form
 		method="POST"
 		action="?/saveWheel"
-		use:enhance={keepValues}
+		use:enhance={keepValues('wheel')}
 		class="mt-4 rounded-[3px] border border-border bg-raised px-5 py-2.5"
 	>
 		{#each slots as slot, i (i)}
@@ -272,11 +287,7 @@
 				>
 					Reset
 				</button>
-				<button
-					class="u-caps rounded-sm bg-ink px-4 py-2 font-mono text-[10px] tracking-[0.12em] text-paper hover:bg-copper"
-				>
-					Save order
-				</button>
+				<SaveButton label="Save order" busy={busy.wheel} />
 			</div>
 		</div>
 	</form>
@@ -305,7 +316,7 @@
 	<form
 		method="POST"
 		action="?/savePlaylists"
-		use:enhance={keepValues}
+		use:enhance={keepValues('playlists')}
 		class="mt-4 rounded-[3px] border border-border bg-raised px-5 py-2.5"
 	>
 		{#each links as link (link.year)}
@@ -350,11 +361,7 @@
 					>{msg('playlists')?.error}</span
 				>
 			{/if}
-			<button
-				class="u-caps rounded-sm bg-ink px-4 py-2 font-mono text-[10px] tracking-[0.12em] text-paper hover:bg-copper"
-			>
-				Save links
-			</button>
+			<SaveButton label="Save links" busy={busy.playlists} />
 		</div>
 	</form>
 
@@ -372,7 +379,7 @@
 	<form
 		method="POST"
 		action="?/saveProfile"
-		use:enhance={keepValues}
+		use:enhance={keepValues('profile')}
 		class="mt-4 flex flex-wrap items-end gap-3 rounded-[3px] border border-border bg-raised p-5"
 	>
 		<label class="block flex-1 basis-[320px]">
@@ -387,11 +394,7 @@
 				class="field w-full rounded-sm border border-border-strong bg-field px-3 py-2.5 font-mono text-[12px]"
 			/>
 		</label>
-		<button
-			class="u-caps rounded-sm bg-ink px-4 py-2.5 font-mono text-[10px] tracking-[0.12em] text-paper hover:bg-copper"
-		>
-			Save
-		</button>
+		<SaveButton label="Save" busy={busy.profile} />
 		{#if msg('profile')?.saved}
 			<span class="u-caps font-mono text-[10px] tracking-[0.1em] text-copper">Saved ✓</span>
 		{:else if msg('profile')?.error}

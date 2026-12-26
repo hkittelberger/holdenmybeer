@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import AlbumDetail from './AlbumDetail.svelte';
 	import type { CatalogueAlbum } from '../../routes/music/+page.server';
 
@@ -30,7 +31,10 @@
 	async function load(albumId: string): Promise<CatalogueAlbum> {
 		const hit = loaded.get(albumId);
 		if (hit) return hit;
-		const r = await fetch(`/music/album/${albumId}`);
+		// the curator sees an edit right away, not the briefly cached answer
+		const r = await fetch(`/music/album/${albumId}`, {
+			cache: page.data.isAdmin ? 'no-cache' : 'default'
+		});
 		if (!r.ok) throw new Error(`album ${albumId}: ${r.status}`);
 		const d: CatalogueAlbum = await r.json();
 		loaded.set(albumId, d);
@@ -69,7 +73,10 @@
 		review_notes: from.review_notes,
 		showcase_rank: from.showcase_rank,
 		top_songs: from.top_songs,
-		badges: from.badges,
+		badges: [
+			...from.badges.filter((b) => b.kind === 'ranked'),
+			...to.badges.filter((b) => b.kind === 'played')
+		],
 		package_minutes: from.package_minutes,
 		package_length_ms: from.package_length_ms,
 		behind: {

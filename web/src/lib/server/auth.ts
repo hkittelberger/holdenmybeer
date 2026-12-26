@@ -68,3 +68,5 @@ export async function tokenValid(raw: string | undefined): Promise<boolean> {
 }
 
 export const COOKIE_NAME = COOKIE;
+/** All of /music, so album popups can offer the curator a way to the form. */
+export const COOKIE_PATH = '/music';

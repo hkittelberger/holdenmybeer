@@ -30,6 +30,9 @@ export interface SongRow {
 	duration_ms: number | null;
 	plays: number;
 	minutes: number;
+	/** place by each metric; the list holds the top 50 of both */
+	plays_rank: number;
+	minutes_rank: number;
 }
 export interface CalendarDay {
 	day: string;
@@ -130,7 +133,7 @@ export const load: PageServerLoad = async ({ url }) => {
 				 join artists ar on ar.id = al.primary_artist_id
 				 ${filterY}
 				 group by al.id, al.name, ar.name, al.cover_url, al.accent_1, al.accent_2
-				 order by sum(y.minutes) desc
+				 order by sum(y.minutes) desc, al.id
 				 limit 40`,
 					params
 				),
@@ -144,29 +147,36 @@ export const load: PageServerLoad = async ({ url }) => {
 					duration_ms: number | null;
 					plays: string;
 					minutes: string;
+					plays_rank: number;
+					minutes_rank: number;
 				}>(
 					// one row per song, whichever release was played; a play without
 					// metadata yet is its own song
-					`with top as (
+					`with heard as (
 					select coalesce(t.song_key, p.track_uri) as uri, max(p.track_name) as played_as,
 						count(*) as plays, sum(${MS}) / 60000.0 as minutes
 					from plays p
 					left join tracks t on t.uri = p.track_uri
 					where ${COUNTED} ${filterSong}
 					group by 1
-					order by count(*) desc, 1
-					limit 50
+				 ), ranked as (
+					select *, row_number() over (order by plays desc, uri)::int as plays_rank,
+						row_number() over (order by minutes desc, uri)::int as minutes_rank
+					from heard
+				 ), top as (
+					select * from ranked where plays_rank <= 50 or minutes_rank <= 50
 				 )
 				 select top.uri, coalesce(s.name, nullif(k.name, ''), top.played_as) as name,
 					ar.name as artist,
 					al.cover_url, al.accent_1, al.accent_2, k.duration_ms,
-					top.plays::text as plays, round(top.minutes)::text as minutes
+					top.plays::text as plays, round(top.minutes)::text as minutes,
+					top.plays_rank, top.minutes_rank
 				 from top
 				 left join tracks k on k.uri = top.uri
 				 left join songs s on s.song_key = top.uri
 				 left join albums al on al.id = coalesce(s.home_album_id, k.album_id)
 				 left join artists ar on ar.id = s.primary_artist_id
-				 order by top.plays desc, top.uri`,
+				 order by top.plays_rank`,
 					params
 				),
 				allTime
@@ -276,7 +286,9 @@ export const load: PageServerLoad = async ({ url }) => {
 				accent_2: r.accent_2,
 				duration_ms: r.duration_ms,
 				plays: Number(r.plays),
-				minutes: Number(r.minutes)
+				minutes: Number(r.minutes),
+				plays_rank: r.plays_rank,
+				minutes_rank: r.minutes_rank
 			})) as SongRow[],
 			calendar,
 			calendarMeta: {
