@@ -1,12 +1,11 @@
 <script lang="ts">
 	import type { DecisionLog } from '$lib/song-tools';
 	import type { DecisionQueue } from './decisions.svelte';
-	import { outline, panel, pendingNote } from './styles';
-	import ToolHeading from './ToolHeading.svelte';
+	import { outline, pendingNote } from './styles';
 
 	let { decisions, queue }: { decisions: DecisionLog[]; queue: DecisionQueue } = $props();
 
-	const STEP = 10;
+	const STEP = 5;
 	let shown = $state(STEP);
 	// "2026-12-24 21:03:11.52+00" → a date every browser parses
 	const day = (at: string) =>
@@ -17,9 +16,11 @@
 		});
 </script>
 
-<ToolHeading title="Your decisions" note="Undo returns songs and albums to automatic matching" />
-<div class="{panel} py-2">
-	<ul>
+<details>
+	<summary class="cursor-pointer px-5 py-4 text-[13px] text-ink-muted hover:text-copper">
+		Undo a past change
+	</summary>
+	<ul class="border-t border-rule px-5">
 		{#each decisions.slice(0, shown) as d (d.kind + d.at)}
 			{@const mark = queue.marks[d.at]}
 			<li class="flex items-center gap-4 border-b border-rule py-3 last:border-0">
@@ -46,8 +47,8 @@
 		{/each}
 	</ul>
 	{#if decisions.length > shown}
-		<div class="py-3">
+		<div class="px-5 py-3">
 			<button type="button" class={outline} onclick={() => (shown += STEP)}>Show more</button>
 		</div>
 	{/if}
-</div>
+</details>

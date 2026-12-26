@@ -2,9 +2,8 @@
 	import { mmss } from '$lib/design/tokens';
 	import type { SongReview } from '$lib/song-tools';
 	import { plural, type DecisionQueue } from './decisions.svelte';
-	import { outline, panel, pendingNote, solid } from './styles';
+	import { outline, pendingNote, solid } from './styles';
 	import Thumb from './Thumb.svelte';
-	import ToolHeading from './ToolHeading.svelte';
 
 	let { reviews, queue }: { reviews: SongReview[]; queue: DecisionQueue } = $props();
 
@@ -54,13 +53,15 @@
 	</div>
 {/snippet}
 
-<ToolHeading
-	title="Songs to review"
-	note={reviews.length
-		? `${plural(reviews.length, 'possible match', 'possible matches')}, most played first`
-		: 'Same title, but not certain to be the same song'}
-/>
-<div class="{panel} py-2">
+<section aria-labelledby="to-review" class="px-5 pt-4 pb-2">
+	<div class="flex flex-wrap items-baseline justify-between gap-x-4">
+		<h3 id="to-review" class="text-[15px] font-semibold">Songs to review</h3>
+		{#if reviews.length}
+			<p class="text-[12px] text-ink-muted">
+				{plural(reviews.length, 'possible match', 'possible matches')}, most played first
+			</p>
+		{/if}
+	</div>
 	{#each reviews.slice(0, shown) as r (r.key)}
 		{@const mark = queue.marks[r.key]}
 		<div class="border-b border-rule py-4 last:border-0" aria-busy={!!mark}>
@@ -112,4 +113,4 @@
 			</button>
 		</div>
 	{/if}
-</div>
+</section>

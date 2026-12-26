@@ -6,5 +6,4 @@ export const outline =
 export const field =
 	'field w-full rounded-sm border border-border-strong bg-field px-3 py-2.5 text-sm';
 export const label = 'u-caps mb-1.5 block font-mono text-[9px] tracking-[0.14em] text-ink-faint';
-export const panel = 'mt-4 rounded-[3px] border border-border bg-raised p-5';
 export const pendingNote = 'u-caps font-mono text-[10px] tracking-[0.1em] text-copper';

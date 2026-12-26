@@ -431,27 +431,25 @@ export async function loadReviews(pool: Pool): Promise<SongReview[]> {
 		);
 }
 
-/** Songs by title, artist or album. Without a query: the most played merged ones. */
+/** Songs by title, artist or album, merged ones first. */
 export async function searchSongs(pool: Pool, query: string): Promise<SongWithVersions[]> {
 	const q = query.trim().toLowerCase();
+	if (!q) return [];
 	const { rows } = await pool.query<{ key: string; name: string; artist: string | null }>(
 		`with found as (
 			select s.song_key, s.name, ar.name as artist
 			from songs s left join artists ar on ar.id = s.primary_artist_id
-			where case when $1 = ''
-				then exists (select 1 from tracks t where t.song_key = s.song_key and t.uri <> s.song_key)
-				else exists (
-					select 1 from tracks t left join albums al on al.id = t.album_id
-					where t.song_key = s.song_key
-						and strpos(lower(concat_ws(' ', t.name, ar.name, al.name)), $1) > 0)
-				end
+			where exists (
+				select 1 from tracks t left join albums al on al.id = t.album_id
+				where t.song_key = s.song_key
+					and strpos(lower(concat_ws(' ', t.name, ar.name, al.name)), $1) > 0)
 		 )
 		 select f.song_key as key, f.name, f.artist
 		 from found f
 		 join tracks t on t.song_key = f.song_key
 		 left join plays p on p.track_uri = t.uri and ${COUNTED}
 		 group by f.song_key, f.name, f.artist
-		 order by lower(f.name) = $1 desc, count(p.id) desc, f.song_key
+		 order by count(distinct t.uri) > 1 desc, lower(f.name) = $1 desc, count(p.id) desc, f.song_key
 		 limit 20`,
 		[q]
 	);
