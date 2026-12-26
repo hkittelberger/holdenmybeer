@@ -1,29 +1,29 @@
 {
-  "lastRunAt": "2026-12-25T23:07:22.510Z",
+  "lastRunAt": "2026-12-26T00:07:23.499Z",
   "fetched": 0,
   "inserted": 0,
   "skipped": 0,
   "metadata": {
-    "ranAt": "2026-12-25T23:07:22.595Z",
+    "ranAt": "2026-12-26T00:07:23.586Z",
     "ok": true,
     "quotaHit": true,
     "stoppedOn": "quota",
     "budget": 50,
-    "spent": 40,
+    "spent": 1,
     "tracks": {
       "resolved": 0,
       "notFound": 0,
       "remaining": 0
     },
     "tracklists": {
-      "resolved": 600,
+      "resolved": 20,
       "notFound": 0,
-      "remaining": 2176
+      "remaining": 2156
     },
     "artists": {
       "resolved": 0,
       "remaining": 0
     },
-    "note": "Spotify quota lock hit after 40 call(s) — resumes automatically when the rolling 24h window clears. 0 tracks + 2176 tracklists + 0 artist photos still to do."
+    "note": "Spotify quota lock hit after 1 call(s) — resumes automatically when the rolling 24h window clears. 0 tracks + 2156 tracklists + 0 artist photos still to do."
   }
 }
