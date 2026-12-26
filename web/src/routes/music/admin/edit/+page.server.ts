@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { COOKIE_NAME, tokenValid } from '$lib/server/auth';
+import { COOKIE_NAME, tokenValid, widenCookie } from '$lib/server/auth';
 import { withPool } from '$lib/server/db';
 import { savePlaylists, saveSetting, upsertAlbum } from '$lib/server/catalogue-write';
 import {
@@ -17,6 +17,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ cookies }) => {
 	if (!(await tokenValid(cookies.get(COOKIE_NAME)))) throw redirect(303, '/music/admin');
+	widenCookie(cookies);
 
 	return withPool(async (pool) => {
 		const yearsQ = pool.query<{ year: number }>(`
@@ -71,6 +72,7 @@ const asList = <T>(v: FormDataEntryValue | null, ok: (x: unknown) => x is T): T[
 	}
 };
 const isId = (x: unknown): x is number => Number.isInteger(x);
+const isYear = (x: unknown): x is number => isId(x) && x >= 1900 && x <= 2100;
 const isText = (x: unknown): x is string => typeof x === 'string' && x !== '';
 const isAlbum = (x: unknown): x is AlbumFull => isText((x as AlbumFull | null)?.id);
 
@@ -111,7 +113,8 @@ export const actions: Actions = {
 						rating,
 						date_rated: asDate(form.get('date_rated')),
 						top_songs: topSongs,
-						review_notes: notes || null
+						review_notes: notes || null,
+						concert_years: asList(form.get('concert_years'), isYear)
 					});
 				} catch (e) {
 					if (e instanceof ReviewConflict)

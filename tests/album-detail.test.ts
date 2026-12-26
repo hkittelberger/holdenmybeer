@@ -223,10 +223,10 @@ test("badges: one per year in the top five, rated or not, newest first", async (
   assert.deepEqual((await loadAlbums(db))[0], await one("a"));
 });
 
-test("badges: a package shares its rank, but each album has its own years", async () => {
+test("badges: a package shares its rank and concerts, but each album has its own years", async () => {
   await pair();
   await db.query("insert into yearly_album_minutes values (2023, 'm', 5), (2023, 'h', 9)");
-  await db.query("update reviews set showcase_rank = 1 where review_notes = 'Both'");
-  assert.deepEqual(badges(await one("m")), ["#1 Ranked All Time", "#2 Most Played of 2023"]);
-  assert.deepEqual(badges(await one("h")), ["#1 Ranked All Time", "#1 Most Played of 2023"]);
+  await db.query("update reviews set showcase_rank = 1, concert_years = '{2024,2022}' where review_notes = 'Both'");
+  assert.deepEqual(badges(await one("m")), ["#1 Ranked All Time", "Saw in concert 2024", "Saw in concert 2022", "#2 Most Played of 2023"]);
+  assert.deepEqual(badges(await one("h")), ["#1 Ranked All Time", "Saw in concert 2024", "Saw in concert 2022", "#1 Most Played of 2023"]);
 });

@@ -36,8 +36,9 @@ export interface TopSong {
 }
 
 export interface AlbumBadge {
-	/** ranked = a place in the hand-picked Top 5; played = a year's most played */
-	kind: 'ranked' | 'played';
+	/** ranked = a place in the hand-picked Top 5; played = a year's most played;
+	 *  concert = a year it was seen live */
+	kind: 'ranked' | 'played' | 'concert';
 	text: string;
 }
 

@@ -9,6 +9,7 @@
  * mechanism here is already real, not a stub.
  */
 import { env } from '$env/dynamic/private';
+import type { Cookies } from '@sveltejs/kit';
 
 const COOKIE = 'hm_admin';
 const TTL_MS = 1000 * 60 * 60 * 12; // 12h
@@ -65,6 +66,22 @@ export async function tokenValid(raw: string | undefined): Promise<boolean> {
 	if (!expiry || !sig) return false;
 	if (Number(expiry) < Date.now()) return false;
 	return timingSafeEqual(sig, await hmac(expiry));
+}
+
+/** Logins from before the cookie covered all of /music work in the admin pages
+ *  only. Widen one in place: same token, same expiry. */
+export function widenCookie(cookies: Cookies): void {
+	const value = cookies.get(COOKIE);
+	const left = Math.floor((Number(value?.split('.')[0]) - Date.now()) / 1000);
+	if (!value || !(left > 0)) return;
+	cookies.delete(COOKIE, { path: '/music/admin' });
+	cookies.set(COOKIE, value, {
+		path: COOKIE_PATH,
+		httpOnly: true,
+		secure: true,
+		sameSite: 'lax',
+		maxAge: left
+	});
 }
 
 export const COOKIE_NAME = COOKIE;
