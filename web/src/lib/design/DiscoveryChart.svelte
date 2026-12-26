@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { barLabels } from './barLabels';
 	import { fmt } from './tokens';
 	import type { DiscoveryMonth } from '../../routes/music/stats/+page.server';
 
@@ -28,6 +29,12 @@
 	);
 	const max = $derived(Math.max(1, ...rows.map((r) => r.nw + r.rp)));
 
+	let width = $state(0);
+	const labels = $derived.by(() => {
+		const totals = rows.map((r) => r.nw + r.rp);
+		return barLabels(totals, width, 5.4, totals.indexOf(max));
+	});
+
 	type Seg = 'nw' | 'rp';
 	let tip = $state<{ x: number; y: number; text: string } | null>(null);
 	let hover = $state<{ month: number; seg: Seg } | null>(null);
@@ -52,14 +59,15 @@
 	const dimmed = (month: number, seg: Seg) => hover !== null && !isHot(month, seg);
 </script>
 
-<div class="flex gap-1.5" style="height:210px">
-	{#each rows as r (r.month)}
+<div bind:clientWidth={width} class="flex gap-1 sm:gap-1.5" style="height:210px">
+	{#each rows as r, i (r.month)}
 		{@const total = r.nw + r.rp}
-		<div class="flex flex-1 flex-col items-center">
+		<div class="flex min-w-0 flex-1 flex-col items-center">
 			<span
-				class="mb-1 font-mono text-[9px] transition-colors {hover?.month === r.month
+				class="mb-1 h-[14px] font-mono text-[9px] whitespace-nowrap transition-colors {hover?.month ===
+				r.month
 					? 'text-copper'
-					: 'text-ink-faint'}">{total > 0 ? fmt(total) : ''}</span
+					: 'text-ink-faint'}">{width && total > 0 ? labels[i] : ''}</span
 			>
 			<div class="flex w-full flex-1 items-end">
 				<div class="flex w-full flex-col" style="height:max(2px, {(total / max) * 100}%)">

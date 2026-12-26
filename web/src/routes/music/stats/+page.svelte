@@ -197,7 +197,7 @@
 
 		<!-- minutes per year -->
 		<div class="{panel} mt-6">
-			<div class="mb-3 flex items-baseline justify-between">
+			<div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 				<h3 class="u-caps font-display text-[15px] font-bold tracking-[0.06em] text-ink">
 					Minutes listened per year
 				</h3>
@@ -287,7 +287,7 @@
 					<h3 class="u-caps font-display text-[15px] font-bold tracking-[0.06em] text-ink">
 						Discovery rate — {data.year}
 					</h3>
-					<div class="flex items-center gap-4">
+					<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 						<span
 							class="u-caps flex items-center gap-1.5 font-mono text-[9px] tracking-[0.1em] text-ink-faint"
 						>

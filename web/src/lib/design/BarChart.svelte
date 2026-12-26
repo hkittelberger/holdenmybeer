@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { barLabels } from './barLabels';
 	import { fmt } from './tokens';
 
 	let {
@@ -16,18 +17,30 @@
 	} = $props();
 
 	const max = $derived(Math.max(1, ...data.map((d) => d.minutes)));
+
+	let width = $state(0);
+	const gap = $derived(width / data.length < 28 ? 3 : 8);
+	const labels = $derived.by(() => {
+		const values = data.map((d) => d.minutes);
+		const chosen = data.findIndex((d) => d.year === selected);
+		return barLabels(values, width, 6, chosen >= 0 ? chosen : values.indexOf(max));
+	});
 </script>
 
 <div
-	class="flex gap-2"
-	style="height:{height}px"
+	bind:clientWidth={width}
+	class="flex"
+	style="height:{height}px; gap:{gap}px"
 	role={onselect ? 'group' : undefined}
 	aria-label={onselect ? label : undefined}
 >
-	{#each data as d (d.year)}
+	{#each data as d, i (d.year)}
 		{@const h = (d.minutes / max) * 100}
-		<div class="flex flex-1 flex-col items-center">
-			<span class="mb-1 font-mono text-[10px] text-ink-faint">{fmt(d.minutes)}</span>
+		<!-- min-w-0: the bars share the width evenly, whatever their labels need -->
+		<div class="flex min-w-0 flex-1 flex-col items-center">
+			<span class="mb-1 h-[15px] font-mono text-[10px] whitespace-nowrap text-ink-faint"
+				>{width ? labels[i] : ''}</span
+			>
 			<div class="flex w-full flex-1 items-end">
 				{#if onselect}
 					<button
