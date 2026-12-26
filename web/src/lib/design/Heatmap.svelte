@@ -11,7 +11,7 @@
 		quantiles: number[]; // 4 cut points
 	} = $props();
 
-	const HEAT = ['#e9dfd2', '#dcbfa2', '#c7936c', '#a96a3e', '#874c23'];
+	const HEAT = [1, 2, 3, 4, 5].map((n) => `var(--color-heat-${n})`);
 	const MONTHS = [
 		'Jan',
 		'Feb',

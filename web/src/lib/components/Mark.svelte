@@ -4,7 +4,7 @@
 	// `currentColor` unless `color` is passed; brand green is #1F4A34.
 	let {
 		size = 24,
-		color = '#1F4A34',
+		color = 'var(--color-mark)',
 		class: klass = ''
 	}: { size?: number; color?: string; class?: string } = $props();
 </script>

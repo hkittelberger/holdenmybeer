@@ -2,6 +2,7 @@
 	import './layout.css';
 	import { page } from '$app/state';
 	import { SITE_URL, SITE_NAME, SITE_TAGLINE, AUTHOR_NAME } from '$lib/seo';
+	import PalettePanel from '$lib/design/PalettePanel.svelte';
 	import Mark from '$lib/components/Mark.svelte';
 
 	let { children } = $props();
@@ -239,9 +240,13 @@
 	<footer
 		class="mt-[78px] flex flex-col items-center gap-3 border-t-2 border-ink bg-ink px-[22px] py-10 text-center"
 	>
-		<Mark size={26} color="#8a948b" />
-		<p class="u-caps font-mono text-[10px] tracking-[0.16em] text-[#8a948b]">
+		<Mark size={26} color="var(--color-footer-text)" />
+		<p class="u-caps font-mono text-[10px] tracking-[0.16em] text-footer-text">
 			HoldenMyBeer · personal site · {new Date().getFullYear()}
 		</p>
 	</footer>
 </div>
+
+{#if import.meta.env.DEV}
+	<PalettePanel />
+{/if}

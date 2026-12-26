@@ -48,7 +48,7 @@
 <div class="fixed inset-0 z-50">
 	<button
 		aria-label="Close album detail"
-		class="absolute inset-0 bg-ink/45 backdrop-blur-[1px]"
+		class="absolute inset-0 bg-scrim/45 backdrop-blur-[1px]"
 		onclick={onclose}
 	></button>
 
@@ -314,7 +314,7 @@
 
 			{#if album.review_notes}
 				<div
-					class="mt-7 overflow-hidden rounded-[3px] bg-white text-[15px] text-ink"
+					class="mt-7 overflow-hidden rounded-[3px] bg-card text-[15px] text-ink"
 					style="border-left:4px double var(--color-copper); padding:14px 22px 20px"
 				>
 					<p class="u-caps mb-2 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
@@ -322,7 +322,7 @@
 					</p>
 					<p
 						class="leading-[28px]"
-						style="background-image:repeating-linear-gradient(to bottom, transparent 0 27px, #e0dccf 27px 28px); background-position:0 6px"
+						style="background-image:repeating-linear-gradient(to bottom, transparent 0 27px, var(--color-card-line) 27px 28px); background-position:0 6px"
 					>
 						{album.review_notes}
 					</p>

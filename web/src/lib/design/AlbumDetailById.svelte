@@ -145,7 +145,7 @@
 	/>
 {:else}
 	<div class="fixed inset-0 z-50">
-		<button aria-label="Close album detail" class="absolute inset-0 bg-ink/45" onclick={onclose}
+		<button aria-label="Close album detail" class="absolute inset-0 bg-scrim/45" onclick={onclose}
 		></button>
 		<div
 			role="dialog"

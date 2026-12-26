@@ -184,7 +184,7 @@
 <div class="fixed inset-0 z-50">
 	<button
 		aria-label="Close artist detail"
-		class="absolute inset-0 bg-ink/45 backdrop-blur-[1px]"
+		class="absolute inset-0 bg-scrim/45 backdrop-blur-[1px]"
 		onclick={onclose}
 	></button>
 
@@ -442,7 +442,7 @@
 				{/if}
 
 				{#if data.ratedAlbums.length}
-					<div class="mt-7 overflow-hidden rounded-[3px] bg-white px-3 pt-4 pb-3 text-ink">
+					<div class="mt-7 overflow-hidden rounded-[3px] bg-card px-3 pt-4 pb-3 text-ink">
 						<p class="u-caps mb-2 px-2 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
 							Rated in my library
 						</p>

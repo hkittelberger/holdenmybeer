@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './palette.css';
 
 /* ── Design tokens (design-reference/README.md §5) ─────────────────────── */
 @theme {
@@ -19,6 +20,12 @@
 	--color-border-strong: #b9c1b3;
 	--color-border-disabled: #dde2d8;
 
+	--color-card: #ffffff;
+	--color-card-line: #e0dccf;
+
+	/* the HK mark */
+	--color-mark: #1f4a34;
+
 	/* ink */
 	--color-ink: #1c221e;
 	--color-ink-soft: #2e362f;
@@ -26,12 +33,19 @@
 	--color-ink-faint: #6b766c;
 	--color-ink-faintest: #8a948b;
 
+	/* on the ink-coloured footer */
+	--color-footer-text: #8a948b;
+
 	/* copper — the accent */
 	--color-copper: #9e5c34;
 	--color-copper-deep: #7c4526;
 	--color-copper-light: #d8b08c;
 	--color-copper-wash: #f4ede6;
 	--color-copper-text: #f8f4ef;
+	--text-color-copper: var(--color-copper);
+
+	/* behind an open popup */
+	--color-scrim: #1c221e;
 
 	/* heat buckets */
 	--color-heat-1: #e9dfd2;
