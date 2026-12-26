@@ -6,7 +6,8 @@ export const SITE_URL = 'https://holdenmybeer.me';
 export const SITE_NAME = 'HoldenMyBeer';
 export const SITE_TAGLINE = 'A personal site — album ratings and a seven-year listening record.';
 export const AUTHOR_NAME = 'Holden Kittelberger';
-export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
+// Apps cache link previews by address: raise the number when the image changes.
+export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png?v=2`;
 export const LOCALE = 'en_US';
 
 /** Absolute canonical URL for a route path (always apex host, no query). */
