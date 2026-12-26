@@ -89,7 +89,10 @@
 		{#each albums as a, i (a.id)}
 			{@const d = rel(i)}
 			{@const L = layout(d)}
-			{@const shadow = d === 0 ? '0 26px 52px rgba(24,32,26,.34)' : '0 12px 30px rgba(10,14,11,.3)'}
+			{@const shadow =
+				d === 0
+					? '0 26px 52px rgb(from var(--color-shade) r g b / .34)'
+					: '0 12px 30px rgb(from var(--color-shade) r g b / .3)'}
 			<button
 				class="absolute top-1/2 left-1/2 cursor-pointer transition-transform duration-[420ms] focus-visible:outline-[3px] focus-visible:outline-offset-[5px] focus-visible:outline-copper"
 				style="

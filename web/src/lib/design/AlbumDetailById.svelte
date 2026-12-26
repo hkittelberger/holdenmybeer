@@ -152,7 +152,7 @@
 			aria-modal="true"
 			aria-busy="true"
 			aria-label="Loading album detail"
-			class="absolute inset-y-0 right-0 w-full max-w-[640px] bg-[#12160f] p-7"
+			class="absolute inset-y-0 right-0 w-full max-w-[640px] bg-popup p-7"
 		>
 			<div class="h-8 w-40 animate-pulse rounded bg-white/10"></div>
 			<div class="mt-6 h-32 animate-pulse rounded bg-white/5"></div>

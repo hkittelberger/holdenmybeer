@@ -6,7 +6,7 @@
 		album,
 		behind,
 		year = null,
-		shadow = '0 2px 6px rgba(24,32,26,.3)'
+		shadow = '0 2px 6px rgb(from var(--color-shade) r g b / .3)'
 	}: {
 		/** the album in front */
 		album: Omit<AlbumBehind, 'artist'> & { artist?: string };

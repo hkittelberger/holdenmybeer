@@ -46,7 +46,9 @@
 		{#if visual === 'monogram'}
 			<Monogram name={it.primary} src={it.image_url} size={38} />
 		{:else}
-			<span class="h-10 w-10 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgba(24,32,26,.14)]">
+			<span
+				class="h-10 w-10 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgb(from_var(--color-shade)_r_g_b_/_.14)]"
+			>
 				{#if it.cover_url}
 					<img
 						src={it.cover_url}

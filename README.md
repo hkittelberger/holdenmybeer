@@ -31,7 +31,8 @@ below.
 .
 ├── web/                     SvelteKit site  →  Cloudflare Workers
 │   ├── src/routes/          pages (music/, and placeholders for the rest)
-│   ├── src/lib/design/      shared UI components + design tokens
+│   ├── src/routes/palette.css  every colour on the site  ── see "Colours" below
+│   ├── src/lib/design/      shared UI components + formatters
 │   ├── src/lib/server/      DB access, auth, Spotify, catalogue writes
 │   ├── wrangler.jsonc       Cloudflare Worker config (name, custom domains)
 │   └── .env / .dev.vars     local secrets (git-ignored)  ── see web/.env.example
@@ -83,7 +84,41 @@ npm run dev          # vite dev server (reads web/.dev.vars for DB + admin creds
 npm run check        # svelte-check — run this before committing
 npm run build        # production build into .svelte-kit/cloudflare/
 npm run format       # prettier
+npm run brand        # redraw icons + share image after a colour change
 ```
+
+### Colours
+
+Every colour is decided in `web/src/routes/palette.css`, in three steps: four
+raw colours, which one does which job, and the shades worked out from those.
+The palette is plate 243 of Sanzo Wada's *A Dictionary of Color Combinations*:
+
+| Role | Colour | Used for |
+|---|---|---|
+| `--role-page` | Ivory Buff `#ebd3a2`, at 38% strength | background, cards |
+| `--role-text` | Slate `#34454c` | text, dark buttons, footer |
+| `--role-accent` | Raw Sienna `#bb7125` | selected, links, focus, heatmap |
+| `--role-second` | Olive Green `#6b7140` | the HK mark, unselected chart bars |
+
+**Building a page:** use the names, never a hex value or a stock Tailwind colour
+such as `stone-400`, and the page follows any later palette change by itself.
+
+| For | Use |
+|---|---|
+| page background, card, input | `bg-paper`, `bg-raised`, `bg-field` |
+| borders | `border-border`, `border-border-strong` |
+| text, from strong to quiet | `text-ink`, `text-ink-muted`, `text-ink-faint`, `text-ink-faintest` |
+| accent text and links | `text-copper` (a darker shade, so small text is readable) |
+| accent fill with text on it | `bg-copper text-copper-text` |
+| chart bars, selected and not | `bg-copper`, `bg-bar-inactive` |
+| shadow | `rgb(from var(--color-shade) r g b / .2)` |
+
+"Copper" is the name of the accent, whatever colour it is at the moment.
+
+**Changing the palette:** edit step 1 or 2 of `palette.css`, then run
+`npm run brand` (needs internet). It redraws the tab icon, app icons and share image, and updates
+the web manifest and browser bar colour, which can't read CSS. Raise the `?v=`
+numbers in `src/app.html` and `src/lib/seo.ts` so browsers fetch the new pictures.
 
 ### Deploy
 
@@ -115,7 +150,7 @@ Server code worth knowing:
 - `src/lib/server/spotify.ts` — Client-Credentials search/lookup. Note: the
   Spotify app is in Development Mode, so `/v1/playlists/{id}/tracks` is 403
   and batch endpoints are 403 — the code degrades gracefully around this.
-- `src/lib/design/tokens.ts` — colours, rating/date formatters, the
+- `src/lib/design/tokens.ts` — album cover colours, rating/date formatters, the
   generated-sleeve fallback used when an album has no real cover art.
 
 ---
@@ -332,9 +367,10 @@ Run from the repo root; each reads `.env`.
 1. `web/src/routes/<section>/+page.svelte` — start from the pattern in
    `web/src/routes/photos/+page.svelte` (uses `Wip.svelte`).
 2. Add it to the nav array in `web/src/routes/+layout.svelte`.
-3. Shared UI goes in `web/src/lib/design/`; anything touching the DB or a
+3. Take every colour from the names in [Colours](#colours); no hex values.
+4. Shared UI goes in `web/src/lib/design/`; anything touching the DB or a
    secret goes in `web/src/lib/server/` (never imported client-side).
-4. New tables → a new numbered migration; apply it to the Neon branch.
+5. New tables → a new numbered migration; apply it to the Neon branch.
 
 ---
 

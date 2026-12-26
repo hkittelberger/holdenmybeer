@@ -28,7 +28,7 @@
 	>
 		<a
 			href="/"
-			class="rounded-sm bg-ink px-4 py-2.5 text-paper hover:bg-copper focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
+			class="rounded-sm bg-ink px-4 py-2.5 text-paper hover:bg-copper hover:text-copper-text focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
 		>
 			Home
 		</a>

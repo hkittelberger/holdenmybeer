@@ -156,7 +156,7 @@
 		<span class="w-10 shrink-0"><StackedSleeve album={al} behind={al.behind} /></span>
 	{:else}
 		<span
-			class="h-10 w-10 shrink-0 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgba(24,32,26,.14)]"
+			class="h-10 w-10 shrink-0 overflow-hidden rounded-[2px] shadow-[0_2px_8px_rgb(from_var(--color-shade)_r_g_b_/_.14)]"
 		>
 			<Sleeve
 				album={{ id: al.id, accent_1: al.accent_1, accent_2: al.accent_2 }}
@@ -195,15 +195,15 @@
 		aria-label="{data?.name ?? 'Artist'} detail"
 		tabindex="-1"
 		data-surface="dark"
-		class="noscroll absolute inset-y-0 right-0 w-full max-w-[640px] overflow-x-hidden overflow-y-auto bg-[#12160f] text-[#e6ebe2] shadow-[-24px_0_60px_rgba(16,22,18,.4)] outline-none"
+		class="noscroll absolute inset-y-0 right-0 w-full max-w-[640px] overflow-x-hidden overflow-y-auto bg-popup text-popup-text shadow-[-24px_0_60px_rgb(from_var(--color-shade)_r_g_b_/_.4)] outline-none"
 		style="
 			background:
 				radial-gradient(135% 42% at 50% 0%, color-mix(in oklab, {c2} 58%, transparent) 0%, transparent 68%),
 				radial-gradient(100% 55% at 0% 100%, color-mix(in oklab, {c1} 26%, transparent) 0%, transparent 55%),
 				linear-gradient(178deg,
-					color-mix(in oklab, {c1} 74%, #0b0e0c) 0%,
-					color-mix(in oklab, {c1} 32%, #0f120d) 42%,
-					color-mix(in oklab, {c1} 16%, #0d0f0b) 100%);
+					color-mix(in oklab, {c1} 74%, var(--color-popup-base)) 0%,
+					color-mix(in oklab, {c1} 32%, var(--color-popup-base)) 42%,
+					color-mix(in oklab, {c1} 16%, var(--color-popup-base)) 100%);
 			animation: hm-slide-in 300ms cubic-bezier(.22,.7,.2,1);
 		"
 	>
@@ -253,7 +253,7 @@
 			{:else if data}
 				<div class="mt-6 grid grid-cols-3 gap-px overflow-hidden rounded-[3px] bg-white/10 text-sm">
 					{#each [['Lifetime minutes', fmt(data.lifetimeMinutes)], ['First listened', dateLong(data.firstListened)], data.year === null ? ['Peak month', peak && peak.minutes > 0 ? `${MONTHS[peak.month - 1]} ${peak.year} · ${fmt(peak.minutes)}` : '—'] : [`Minutes in ${data.year}`, fmt(data.yearMinutes)]] as [k, v] (k)}
-						<div class="bg-[#12160f]/50 p-3">
+						<div class="bg-popup/50 p-3">
 							<p class="u-caps font-mono text-[9px] tracking-[0.14em] text-white/40">{k}</p>
 							<p class="mt-1 font-mono">{v}</p>
 						</div>
@@ -400,7 +400,11 @@
 				<p class="u-caps mt-7 font-mono text-[10px] tracking-[0.14em] text-white/40">
 					Minutes by year
 				</p>
-				<div class="mt-2">
+				<!-- the chart's small text is made for a light page -->
+				<div
+					class="mt-2"
+					style="--color-ink-faint:var(--color-popup-muted); --color-ink-faintest:var(--color-popup-muted)"
+				>
 					<BarChart
 						data={byYearBars}
 						selected={chartYear === 'all' ? null : chartYear}

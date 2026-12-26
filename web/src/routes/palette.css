@@ -1,40 +1,36 @@
-/* Trial palette: plate 243 of Sanzo Wada's "A Dictionary of Color Combinations".
+/* Every colour on the site is decided in this file.
  *
- * Off unless <html> has data-palette, so the normal look in layout.css is
- * untouched. To move a colour, change the four roles of an arrangement; every
- * shade below follows from them. To drop the idea, delete this file, its
- * import in layout.css and PalettePanel.
+ *   1. the raw colours         change these to try a different palette
+ *   2. which colour does what  change these to swap roles
+ *   3. the shades              worked out from the roles; rarely need touching
+ *
+ * In components use the names from part 3 (`bg-paper`, `text-ink-muted`,
+ * `border-copper`, `var(--color-heat-3)`), never a hex value.
+ *
+ * After changing a colour run `npm run brand` in web/: the tab icon, app icons,
+ * share image and browser bar can't read CSS, so that redraws them.
  */
+
+/* ── 1. The raw colours ── plate 243, Sanzo Wada's "A Dictionary of Color Combinations" */
 :root {
-	--wada-sienna: #bb7125;
-	--wada-ivory: #ebd3a2;
-	--wada-olive: #6b7140;
-	--wada-slate: #34454c;
+	--raw-sienna: #bb7125;
+	--raw-ivory: #ebd3a2;
+	--raw-olive: #6b7140;
+	--raw-slate: #34454c;
 }
 
-/* ── which colour does what ── */
-[data-palette] {
-	--role-page: var(--wada-ivory);
-	--role-text: var(--wada-slate);
-	--role-accent: var(--wada-sienna);
-	--role-second: var(--wada-olive);
-	--page-strength: 38%; /* the rest is white */
-}
-[data-palette='full'] {
-	--page-strength: 100%;
-}
-[data-palette='olive'] {
-	--role-accent: var(--wada-olive);
-	--role-second: var(--wada-sienna);
-}
-[data-palette='dark'] {
-	--role-page: var(--wada-slate);
-	--role-text: var(--wada-ivory);
-	--page-strength: 100%;
+/* ── 2. Which colour does what ── */
+:root {
+	--role-page: var(--raw-ivory); /* background, cards, borders */
+	--role-text: var(--raw-slate); /* text, dark buttons, footer */
+	--role-accent: var(--raw-sienna); /* selected, links, focus, heatmap */
+	--role-second: var(--raw-olive); /* the HK mark, unselected chart bars */
+	--page-strength: 38%; /* how much page colour; the rest is white */
 }
 
-/* ── every shade, worked out from the roles ── */
-[data-palette] {
+/* ── 3. The shades ── `static` keeps the ones only used through var() */
+@theme static {
+	/* paper / structure */
 	--color-paper: color-mix(in oklab, var(--role-page) var(--page-strength), white);
 	--color-raised: oklch(from var(--color-paper) calc(l + 0.03) calc(c * 0.7) h);
 	--color-field: oklch(from var(--color-paper) calc(l + 0.05) calc(c * 0.5) h);
@@ -49,29 +45,42 @@
 	--color-border: color-mix(in oklab, var(--role-text) 22%, var(--color-paper));
 	--color-border-strong: color-mix(in oklab, var(--role-text) 34%, var(--color-paper));
 
+	/* ink — text */
 	--color-ink: var(--role-text);
 	--color-ink-soft: color-mix(in oklab, var(--role-text) 95%, var(--color-paper));
 	--color-ink-muted: color-mix(in oklab, var(--role-text) 90%, var(--color-paper));
 	--color-ink-faint: color-mix(in oklab, var(--role-text) 80%, var(--color-paper));
 	--color-ink-faintest: color-mix(in oklab, var(--role-text) 66%, var(--color-paper));
-
+	/* on the ink-coloured footer */
 	--color-footer-text: color-mix(in oklab, var(--color-paper) 78%, var(--role-text));
 
+	/* copper — the accent, whatever colour it currently is */
 	--color-copper: var(--role-accent);
-	/* small accent text is pulled toward the text colour to stay readable */
+	/* `text-copper` only: pulled toward the text colour so small text stays readable */
 	--text-color-copper: color-mix(in oklab, var(--role-accent) 62%, var(--role-text));
 	--color-copper-deep: color-mix(in oklab, var(--role-accent) 45%, var(--role-text));
 	--color-copper-light: color-mix(in oklab, var(--role-accent) 50%, white);
 	--color-copper-wash: color-mix(in oklab, var(--role-accent) 12%, var(--color-raised));
-	/* dark on a light accent, light on a dark one */
+	/* text on a copper fill: dark on a light accent, light on a dark one */
 	--color-copper-text: oklch(from var(--role-accent) clamp(0.16, (0.58 - l) * 1000, 0.98) 0.01 h);
 
+	/* the second colour */
 	--color-mark: var(--role-second);
 	--color-bar-inactive: color-mix(in oklab, var(--role-second) 50%, var(--color-paper));
 
+	/* heatmap, quiet to heavy */
 	--color-heat-1: color-mix(in oklab, var(--role-accent) 18%, var(--color-raised));
 	--color-heat-2: color-mix(in oklab, var(--role-accent) 38%, var(--color-raised));
 	--color-heat-3: color-mix(in oklab, var(--role-accent) 64%, var(--color-raised));
 	--color-heat-4: var(--role-accent);
 	--color-heat-5: color-mix(in oklab, var(--role-accent) 58%, var(--role-text));
+
+	/* Shadows and the album / artist popups. Neutral on purpose: a popup is
+	   tinted by its album cover, not by the palette. */
+	--color-shade: #18201a;
+	--color-scrim: #1c221e;
+	--color-popup: #12160f;
+	--color-popup-base: #0d100c;
+	--color-popup-text: #e6ebe2;
+	--color-popup-muted: #a3aaa0;
 }
