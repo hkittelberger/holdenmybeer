@@ -215,7 +215,7 @@ export async function saveReview(pool: Pool, r: ReviewInput): Promise<void> {
 			r.date_rated,
 			[...new Set(r.top_songs)],
 			r.review_notes,
-			[...new Set(r.concert_years)].sort((a, b) => b - a)
+			[...new Set(r.concert_years)].sort((a, b) => a - b)
 		];
 		if (reviewId === null) {
 			const { rows } = await db.query<{ id: number }>(

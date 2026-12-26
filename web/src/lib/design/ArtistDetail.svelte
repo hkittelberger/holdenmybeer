@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import Monogram from './Monogram.svelte';
 	import { packageName } from './package';
 	import Sleeve from './Sleeve.svelte';
@@ -58,7 +60,10 @@
 		const artistId = id;
 		const y = chartYear;
 		loading = true;
-		fetch(`/music/stats/artist/${artistId}?year=${y}`)
+		// the curator sees an edit right away, not the briefly cached answer
+		fetch(`/music/stats/artist/${artistId}?year=${y}`, {
+			cache: untrack(() => page.data.isAdmin) ? 'no-cache' : 'default'
+		})
 			.then((r) => (r.ok ? r.json() : Promise.reject()))
 			.then((d: ArtistDetail) => {
 				data = d;
@@ -231,6 +236,17 @@
 					</h2>
 				</div>
 			</div>
+
+			{#if data?.concertYears.length}
+				<p class="mt-5 flex">
+					<span
+						class="u-caps rounded-full border border-white/20 px-3 py-1 font-mono text-[10px] tracking-[0.1em] text-white/70"
+					>
+						<span aria-hidden="true">♪</span>
+						Saw in concert {data.concertYears.join(', ')}
+					</span>
+				</p>
+			{/if}
 
 			{#if loading && !data}
 				<div class="mt-8 h-40 animate-pulse rounded bg-white/5"></div>

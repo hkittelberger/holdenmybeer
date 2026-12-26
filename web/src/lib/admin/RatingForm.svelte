@@ -218,7 +218,7 @@
 	);
 	function addConcert(e: SubmitEvent) {
 		e.preventDefault();
-		concerts = concertYears;
+		concerts = [...concertYears].sort((a, b) => a - b);
 		concertYear = null;
 		addingConcert = false;
 	}

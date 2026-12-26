@@ -1,5 +1,6 @@
 -- Years the curator saw an album live, set in the rating form and shown as
--- "Saw in concert 2024" badges. Belongs to the review, so a package shares it.
+-- one "Saw in concert 2024, 2025" badge on the album and its artist. Belongs to
+-- the review, so a package shares it.
 --
 -- Additive: the site from before this migration keeps working. Run it before
 -- deploying the site that reads the column. Safe to run twice.

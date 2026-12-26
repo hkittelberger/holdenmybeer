@@ -244,8 +244,8 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 		const badges: AlbumBadge[] = [];
 		if (a.showcase_rank && a.showcase_rank <= 5)
 			badges.push({ kind: 'ranked', text: `#${a.showcase_rank} Ranked All Time` });
-		for (const year of a.concert_years ?? [])
-			badges.push({ kind: 'concert', text: `Saw in concert ${year}` });
+		if (a.concert_years?.length)
+			badges.push({ kind: 'concert', text: `Saw in concert ${a.concert_years.join(', ')}` });
 		for (const p of playedR.rows)
 			if (grpOf.get(p.album_id) === a.grp)
 				badges.push({ kind: 'played', text: `#${p.n} Most Played of ${p.year}` });

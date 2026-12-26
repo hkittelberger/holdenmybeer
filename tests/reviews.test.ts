@@ -89,9 +89,9 @@ describe("saving", () => {
     assert.deepEqual([r.id, r.rating, r.review_notes, r.showcase_rank], [id, "6.5", null, 1]);
   });
 
-  test("concert years are kept once each, newest first, and can be taken off", async () => {
+  test("concert years are kept once each, oldest first, and can be taken off", async () => {
     await save({ lead: "mez", concert_years: [2022, 2024, 2022] });
-    assert.deepEqual((await loadReviewOf(db, "mez")).concert_years, [2024, 2022]);
+    assert.deepEqual((await loadReviewOf(db, "mez")).concert_years, [2022, 2024]);
     await save({ review_id: await idOf("mez"), lead: "mez" });
     assert.deepEqual((await loadReviewOf(db, "mez")).concert_years, []);
     await assert.rejects(save({ lead: "other", concert_years: [20] }));

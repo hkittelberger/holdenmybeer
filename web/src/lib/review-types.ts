@@ -10,7 +10,7 @@ export interface ReviewRecord {
 	date_rated: string | null;
 	review_notes: string | null;
 	showcase_rank: number | null;
-	/** years seen live, one badge each */
+	/** years seen live, oldest first, all in one badge */
 	concert_years: number[];
 	top_songs: { uri: string; name: string | null }[];
 	albums: (AlbumFull & { role: AlbumRole })[];
