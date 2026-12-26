@@ -74,7 +74,7 @@
 		showcase_rank: from.showcase_rank,
 		top_songs: from.top_songs,
 		badges: [
-			...from.badges.filter((b) => b.kind === 'ranked'),
+			...from.badges.filter((b) => b.kind !== 'played'),
 			...to.badges.filter((b) => b.kind === 'played')
 		],
 		package_minutes: from.package_minutes,

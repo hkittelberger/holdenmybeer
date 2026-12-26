@@ -59,7 +59,7 @@ export async function loadReviewRecords(
 	const [reviewsR, linksR] = await Promise.all([
 		pool.query<Omit<ReviewRecord, 'albums' | 'rating' | 'top_songs'> & Raw>(
 			`select r.id, r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
-				r.review_notes, r.showcase_rank,
+				r.review_notes, r.showcase_rank, r.concert_years,
 				(select json_agg(json_build_object('uri', u.uri, 'name', nullif(t.name, '')) order by u.n)
 				 from unnest(r.top_songs) with ordinality u(uri, n)
 				 left join tracks t on t.uri = u.uri) as top_songs
@@ -149,6 +149,7 @@ export interface ReviewInput {
 	date_rated: string | null;
 	top_songs: string[];
 	review_notes: string | null;
+	concert_years: number[];
 }
 
 /**
@@ -209,19 +210,25 @@ export async function saveReview(pool: Pool, r: ReviewInput): Promise<void> {
 		if (refused.length) throw new ReviewConflict(refused);
 		for (const o of others) await takeFrom(db, o.review_id, groups);
 
-		const values = [r.rating, r.date_rated, [...new Set(r.top_songs)], r.review_notes];
+		const values = [
+			r.rating,
+			r.date_rated,
+			[...new Set(r.top_songs)],
+			r.review_notes,
+			[...new Set(r.concert_years)].sort((a, b) => a - b)
+		];
 		if (reviewId === null) {
 			const { rows } = await db.query<{ id: number }>(
-				`insert into reviews (rating, date_rated, top_songs, review_notes)
-				 values ($1, $2, $3, $4) returning id`,
+				`insert into reviews (rating, date_rated, top_songs, review_notes, concert_years)
+				 values ($1, $2, $3, $4, $5) returning id`,
 				values
 			);
 			reviewId = rows[0].id;
 		} else {
 			await db.query(
 				`update reviews set rating = $1, date_rated = $2, top_songs = $3, review_notes = $4,
-				   updated_at = now()
-				 where id = $5`,
+				   concert_years = $5, updated_at = now()
+				 where id = $6`,
 				[...values, reviewId]
 			);
 			await db.query(`delete from review_albums where review_id = $1`, [reviewId]);

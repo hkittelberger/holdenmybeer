@@ -30,7 +30,7 @@ export interface SongRow {
 	duration_ms: number | null;
 	plays: number;
 	minutes: number;
-	/** place by each metric; the list holds the top 50 of both */
+	/** place by each metric; the list holds the top 100 of both */
 	plays_rank: number;
 	minutes_rank: number;
 }
@@ -134,7 +134,7 @@ export const load: PageServerLoad = async ({ url }) => {
 				 ${filterY}
 				 group by al.id, al.name, ar.name, al.cover_url, al.accent_1, al.accent_2
 				 order by sum(y.minutes) desc, al.id
-				 limit 40`,
+				 limit 50`,
 					params
 				),
 				pool.query<{
@@ -164,7 +164,7 @@ export const load: PageServerLoad = async ({ url }) => {
 						row_number() over (order by minutes desc, uri)::int as minutes_rank
 					from heard
 				 ), top as (
-					select * from ranked where plays_rank <= 50 or minutes_rank <= 50
+					select * from ranked where plays_rank <= 100 or minutes_rank <= 100
 				 )
 				 select top.uri, coalesce(s.name, nullif(k.name, ''), top.played_as) as name,
 					ar.name as artist,

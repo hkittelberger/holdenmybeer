@@ -283,6 +283,8 @@ albums to it, and an album can be in only one review.
 - **Badges:** "#1 Ranked All Time" is the review's place in the Top five wheel.
   "#2 Most Played of 2024" is the album's own place in that year's Top Albums,
   rated or not, one badge per year it made the top five.
+  "Saw in concert 2024" is added by hand in the rating form (`reviews.concert_years`), with
+  every year in one badge. The artist popup shows it too, from all their reviews.
 - **Stats:** Top Albums keeps the albums apart. "Albums rated" and the mean
   score count reviews.
 

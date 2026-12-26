@@ -89,7 +89,7 @@
 		songMetric === 'plays' ? s.plays_rank : s.minutes_rank;
 	const songItems = $derived(
 		data.songs
-			.filter((s) => songRank(s) <= 50)
+			.filter((s) => songRank(s) <= 100)
 			.sort((a, b) => songRank(a) - songRank(b))
 			.map((s) => ({
 				key: s.uri,

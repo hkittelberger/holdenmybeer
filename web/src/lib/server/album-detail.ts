@@ -31,6 +31,7 @@ interface AlbumRow {
 	rating: string | null; // null = not rated
 	date_rated: string | null;
 	review_notes: string | null;
+	concert_years: number[] | null;
 	showcase_rank: number | null;
 	top_songs: string[] | null;
 	total_tracks: number | null;
@@ -84,7 +85,7 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			al.total_tracks, al.total_duration_ms,
 			to_char(al.release_date, 'YYYY-MM-DD') as release_date,
 			ra.review_id, ra.role, r.rating::text, to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
-			r.review_notes, r.showcase_rank, r.top_songs
+			r.review_notes, r.showcase_rank, r.top_songs, r.concert_years
 		 from albums al
 		 left join artists ar on ar.id = al.primary_artist_id
 		 left join review_albums ra on ra.album_id = al.id
@@ -239,10 +240,12 @@ export async function loadAlbums(pool: Pool, id: string | null = null): Promise<
 			: 0;
 
 		const totalMinutes = Math.round(total / 60000);
-		// the Top 5 place is the review's; a year's minutes are the album's own
+		// the Top 5 place and concerts are the review's; a year's minutes are the album's own
 		const badges: AlbumBadge[] = [];
 		if (a.showcase_rank && a.showcase_rank <= 5)
 			badges.push({ kind: 'ranked', text: `#${a.showcase_rank} Ranked All Time` });
+		if (a.concert_years?.length)
+			badges.push({ kind: 'concert', text: `Saw in concert ${a.concert_years.join(', ')}` });
 		for (const p of playedR.rows)
 			if (grpOf.get(p.album_id) === a.grp)
 				badges.push({ kind: 'played', text: `#${p.n} Most Played of ${p.year}` });

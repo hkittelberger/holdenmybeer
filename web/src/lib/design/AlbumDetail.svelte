@@ -203,7 +203,7 @@
 								? 'border-copper-light/50 bg-copper-light/12 text-copper-light'
 								: 'border-white/20 text-white/70'}"
 						>
-							<span aria-hidden="true">{b.kind === 'ranked' ? '★' : '◆'}</span>
+							<span aria-hidden="true">{{ ranked: '★', played: '◆', concert: '♪' }[b.kind]}</span>
 							{b.text}
 						</span>
 					{/each}

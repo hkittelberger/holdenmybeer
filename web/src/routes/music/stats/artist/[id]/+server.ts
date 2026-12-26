@@ -14,6 +14,8 @@ export interface ArtistDetail {
 	ratedCount: number;
 	lifetimeMinutes: number;
 	firstListened: string | null;
+	/** years seen live, from the reviews of this artist's albums, oldest first */
+	concertYears: number[];
 	/** null when the request was for all time */
 	year: number | null;
 	/** minutes in the requested year, or lifetime minutes for all time */
@@ -142,10 +144,11 @@ export const GET: RequestHandler = async ({ params, url }) => {
 				accent_1: string | null;
 				accent_2: string | null;
 				behind: AlbumBehind | null;
+				concert_years: number[];
 			}>(
 				// one row per review: the lead, or this artist's own album in it
 				`select * from (
-					select distinct on (r.id) r.id as review_id, al.id, al.name, r.rating::text,
+					select distinct on (r.id) r.id as review_id, al.id, al.name, r.rating::text, r.concert_years,
 						to_char(r.date_rated, 'YYYY-MM-DD') as date_rated,
 						to_char(al.release_date, 'YYYY-MM-DD') as release_date,
 						al.cover_url, al.accent_1, al.accent_2,
@@ -202,6 +205,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
 			ratedCount: Number(m.rated_count),
 			lifetimeMinutes: Number(m.lifetime_minutes),
 			firstListened: m.first_listened,
+			concertYears: [...new Set(rated.rows.flatMap((r) => r.concert_years))].sort((a, b) => a - b),
 			year: allTime ? null : year,
 			yearMinutes: Number(m.year_minutes),
 			monthly: monthlyOut,

@@ -12,7 +12,7 @@
 	import SaveButton from './SaveButton.svelte';
 	import Spinner from './Spinner.svelte';
 	import { getJson, plural } from './decisions.svelte';
-	import { label, outline, solid } from './styles';
+	import { field, label, outline, solid } from './styles';
 
 	// ── the review in the form ──
 	let reviewId = $state<number | null>(null); // null = not filed yet
@@ -24,6 +24,7 @@
 	let dateRated = $state('');
 	let top = $state(['', '', '']);
 	let notes = $state('');
+	let concerts = $state<number[]>([]); // years seen live
 
 	// album records fresh from Spotify, stored along with the review
 	let fetched = $state.raw<Record<string, AlbumFull>>({});
@@ -32,6 +33,8 @@
 
 	// ── what the form is waiting for ──
 	let adding = $state(false); // the package search is open
+	let addingConcert = $state(false); // the year box is open
+	let concertYear = $state<number | null>(null);
 	let removing = $state(false); // asked before clearing top songs
 	let conflict = $state.raw<{ review: ReviewRecord; accept: () => void } | null>(null);
 	let error = $state('');
@@ -54,7 +57,9 @@
 		replace = [];
 		fetched = {};
 		families = {};
-		adding = removing = opening = false;
+		adding = removing = opening = addingConcert = false;
+		concerts = [];
+		concertYear = null;
 		error = '';
 	}
 
@@ -75,6 +80,7 @@
 		rating = r.rating;
 		dateRated = r.date_rated ?? '';
 		notes = r.review_notes ?? '';
+		concerts = [...r.concert_years];
 		top = [0, 1, 2].map((i) => r.top_songs[i]?.uri ?? '');
 	}
 
@@ -198,14 +204,35 @@
 		removing = false;
 	}
 
-	const packageActions = $derived(
-		back
+	// ── concerts ──
+	const thisYear = new Date().getFullYear();
+	/** what is saved: the badges, and a year typed but not added yet */
+	const concertYears = $derived(
+		addingConcert &&
+			Number.isInteger(concertYear) &&
+			concertYear! >= 1900 &&
+			concertYear! <= thisYear &&
+			!concerts.includes(concertYear!)
+			? [...concerts, concertYear!]
+			: concerts
+	);
+	function addConcert(e: SubmitEvent) {
+		e.preventDefault();
+		concerts = [...concertYears].sort((a, b) => a - b);
+		concertYear = null;
+		addingConcert = false;
+	}
+	const focusNow = (el: HTMLElement) => el.focus();
+
+	const menuItems = $derived([
+		{ text: 'Add concert badge', run: () => (addingConcert = true) },
+		...(back
 			? [
 					{ text: 'Swap front and back', run: swap },
 					{ text: `Remove ${back.name} from package`, run: removeBack }
 				]
-			: [{ text: 'Package with another album', run: () => (adding = true) }]
-	);
+			: [{ text: 'Package with another album', run: () => (adding = true) }])
+	]);
 
 	// ── my listening, as the album popup shows it ──
 	type Listening = Pick<CatalogueAlbum, 'lifetime_minutes' | 'first_listened'>;
@@ -418,7 +445,7 @@
 		<div class="relative mt-4 rounded-sm border border-border-disabled bg-sunken p-3.5">
 			{#if !adding && !removing}
 				<div class="absolute top-1.5 right-1.5 z-10">
-					<MoreMenu label="Package options" items={packageActions} />
+					<MoreMenu label="Album options" items={menuItems} />
 				</div>
 			{/if}
 			<div class="flex flex-wrap gap-x-6 gap-y-4 pr-9">
@@ -429,6 +456,25 @@
 				<p class="u-caps mt-3 font-mono text-[10px] tracking-[0.06em] text-copper">
 					Editing existing rating
 				</p>
+			{/if}
+
+			{#if concerts.length}
+				<ul class="mt-3 flex flex-wrap gap-2">
+					{#each concerts as year (year)}
+						<li
+							class="u-caps flex items-center rounded-full border border-border-strong pl-3 font-mono text-[10px] tracking-[0.1em]"
+						>
+							<span aria-hidden="true" class="mr-1.5">♪</span>Saw in concert {year}
+							<button
+								type="button"
+								aria-label="Remove concert {year}"
+								onclick={() => (concerts = concerts.filter((y) => y !== year))}
+								class="grid size-8 place-items-center rounded-full text-ink-muted hover:text-copper"
+								><span aria-hidden="true">✕</span></button
+							>
+						</li>
+					{/each}
+				</ul>
 			{/if}
 
 			{#if back && removing}
@@ -446,6 +492,37 @@
 				</div>
 			{/if}
 		</div>
+
+		{#if addingConcert}
+			<form
+				onsubmit={addConcert}
+				class="mt-3 flex flex-wrap items-end gap-2 rounded-sm border border-border-disabled p-3.5"
+			>
+				<label class="block w-36">
+					<span class={label}>Year of the concert</span>
+					<input
+						use:focusNow
+						type="number"
+						bind:value={concertYear}
+						required
+						min="1900"
+						max={thisYear}
+						placeholder={String(thisYear)}
+						class={field}
+					/>
+				</label>
+				<button class="{solid} min-h-10">Add badge</button>
+				<button
+					type="button"
+					class="{outline} min-h-10"
+					onclick={() => {
+						addingConcert = false;
+						concertYear = null;
+					}}>Cancel</button
+				>
+				<p class="w-full text-[12px] text-ink-muted">Kept when you save the rating below.</p>
+			</form>
+		{/if}
 
 		{#if adding && !back}
 			<div class="mt-3 rounded-sm border border-border-disabled p-3.5">
@@ -566,6 +643,7 @@
 			<input type="hidden" name="lead" value={front.id} />
 			<input type="hidden" name="back" value={back?.id ?? ''} />
 			<input type="hidden" name="editions" value={JSON.stringify(editions)} />
+			<input type="hidden" name="concert_years" value={JSON.stringify(concertYears)} />
 			<input type="hidden" name="replace" value={JSON.stringify(replace)} />
 			<input
 				type="hidden"

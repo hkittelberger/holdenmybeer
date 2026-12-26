@@ -41,6 +41,7 @@ after(() => db.end());
 test("the migration copies every field and leaves the originals alone", async () => {
   const was = await originals();
   await run(MIGRATION);
+  for (const f of readdirSync("migrations").sort()) if (f > MIGRATION) await run(f);
   assert.deepEqual(await originals(), was);
   assert.deepEqual(await copied(), was.map(({ album_id, ...r }) => ({ album_id, role: "lead", position: 0, ...r })));
   const { rows } = await db.query("select prosrc from pg_proc where proname = 'rebuild_songs'");
@@ -51,7 +52,7 @@ test("the migration copies every field and leaves the originals alone", async ()
   assert.deepEqual(await originals(), was); // saving and deleting leave them alone too
 });
 
-const BASE = { review_id: null, back: null, editions: [], replace: [], rating: 8, date_rated: "2024-03-04", top_songs: [], review_notes: null };
+const BASE = { review_id: null, back: null, editions: [], replace: [], rating: 8, date_rated: "2024-03-04", top_songs: [], review_notes: null, concert_years: [] };
 const save = (over: object) => saveReview(db, { ...BASE, ...over });
 const idOf = async (album: string): Promise<number> => (await review(album))?.id;
 const links = async (album: string) =>
@@ -86,6 +87,14 @@ describe("saving", () => {
     await save({ review_id: id, lead: "mez", rating: 6.5 });
     const r = await review("mez");
     assert.deepEqual([r.id, r.rating, r.review_notes, r.showcase_rank], [id, "6.5", null, 1]);
+  });
+
+  test("concert years are kept once each, oldest first, and can be taken off", async () => {
+    await save({ lead: "mez", concert_years: [2022, 2024, 2022] });
+    assert.deepEqual((await loadReviewOf(db, "mez")).concert_years, [2022, 2024]);
+    await save({ review_id: await idOf("mez"), lead: "mez" });
+    assert.deepEqual((await loadReviewOf(db, "mez")).concert_years, []);
+    await assert.rejects(save({ lead: "other", concert_years: [20] }));
   });
 
   test("a save that fails leaves nothing behind", async () => {
