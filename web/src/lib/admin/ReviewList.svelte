@@ -7,7 +7,7 @@
 
 	let { reviews, queue }: { reviews: SongReview[]; queue: DecisionQueue } = $props();
 
-	const STEP = 10;
+	const STEP = 5;
 	let shown = $state(STEP);
 
 	function why(r: SongReview): string {
