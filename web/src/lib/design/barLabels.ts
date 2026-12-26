@@ -14,8 +14,10 @@ export function barLabels(
 	charWidth: number,
 	key: number
 ): string[] {
-	const room = chartWidth / values.length - 2; // a small gap between neighbours
-	const fits = (labels: string[]) => labels.every((l) => l.length * charWidth <= room);
+	const pitch = chartWidth / values.length;
+	// long numbers need more air between neighbours to read apart
+	const fits = (labels: string[]) =>
+		labels.every((l) => l.length * charWidth + (l.length > 3 ? 3 : 2) <= pitch);
 	const full = values.map(fmt);
 	if (fits(full)) return full;
 	const shortened = values.map(short);
