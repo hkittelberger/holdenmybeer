@@ -268,7 +268,7 @@
 						class="u-caps flex items-center gap-1.5 font-mono text-[9px] tracking-[0.1em] text-ink-faintest"
 					>
 						Quiet
-						{#each ['#e9dfd2', '#dcbfa2', '#c7936c', '#a96a3e', '#874c23'] as c (c)}
+						{#each [1, 2, 3, 4, 5].map((n) => `var(--color-heat-${n})`) as c (c)}
 							<span class="h-3 w-3 rounded-[1px]" style="background:{c}"></span>
 						{/each}
 						Heavy

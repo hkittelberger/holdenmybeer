@@ -1,7 +1,7 @@
 <script lang="ts">
 	import './layout.css';
 	import { page } from '$app/state';
-	import { SITE_URL, SITE_NAME, SITE_TAGLINE, AUTHOR_NAME } from '$lib/seo';
+	import { SITE_URL, SITE_NAME, SITE_TAGLINE, AUTHOR_NAME, THEME_COLOR } from '$lib/seo';
 	import Mark from '$lib/components/Mark.svelte';
 
 	let { children } = $props();
@@ -68,7 +68,7 @@
 <svelte:window onkeydown={onEscape} />
 
 <svelte:head>
-	<meta name="theme-color" content="#e4e8df" />
+	<meta name="theme-color" content={THEME_COLOR} />
 	<meta name="author" content={AUTHOR_NAME} />
 	{@html `<script type="application/ld+json">${structuredData}</` + `script>`}
 </svelte:head>
@@ -116,7 +116,7 @@
 							{#if menuOpen}
 								<div
 									id="music-menu"
-									class="absolute top-[calc(100%+10px)] right-0 w-[200px] border border-border bg-raised shadow-[0_14px_30px_rgba(24,32,26,.2)]"
+									class="absolute top-[calc(100%+10px)] right-0 w-[200px] border border-border bg-raised shadow-[0_14px_30px_rgb(from_var(--color-shade)_r_g_b_/_.2)]"
 								>
 									{#each music as m (m.href)}
 										<a
@@ -239,8 +239,8 @@
 	<footer
 		class="mt-[78px] flex flex-col items-center gap-3 border-t-2 border-ink bg-ink px-[22px] py-10 text-center"
 	>
-		<Mark size={26} color="#8a948b" />
-		<p class="u-caps font-mono text-[10px] tracking-[0.16em] text-[#8a948b]">
+		<Mark size={26} color="var(--color-footer-text)" />
+		<p class="u-caps font-mono text-[10px] tracking-[0.16em] text-footer-text">
 			HoldenMyBeer · personal site · {new Date().getFullYear()}
 		</p>
 	</footer>

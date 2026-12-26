@@ -294,7 +294,7 @@
 				</p>
 				<button
 					onclick={resetFilters}
-					class="mt-4 rounded-sm bg-ink px-4 py-2 text-sm text-paper transition-colors duration-150 hover:bg-copper focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
+					class="mt-4 rounded-sm bg-ink px-4 py-2 text-sm text-paper transition-colors duration-150 hover:bg-copper hover:text-copper-text focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
 				>
 					Reset filters
 				</button>
@@ -345,7 +345,9 @@
 										<StackedSleeve album={a} behind={a.behind} />
 									</span>
 								{:else}
-									<span class="w-12 shrink-0 shadow-[0_4px_12px_rgba(24,32,26,.14)]">
+									<span
+										class="w-12 shrink-0 shadow-[0_4px_12px_rgb(from_var(--color-shade)_r_g_b_/_.14)]"
+									>
 										<Sleeve
 											album={a}
 											cover={a.cover_url}

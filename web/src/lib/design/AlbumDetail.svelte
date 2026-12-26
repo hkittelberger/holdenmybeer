@@ -48,7 +48,7 @@
 <div class="fixed inset-0 z-50">
 	<button
 		aria-label="Close album detail"
-		class="absolute inset-0 bg-ink/45 backdrop-blur-[1px]"
+		class="absolute inset-0 bg-scrim/45 backdrop-blur-[1px]"
 		onclick={onclose}
 	></button>
 
@@ -59,15 +59,15 @@
 		aria-label={`${album.name} detail`}
 		tabindex="-1"
 		data-surface="dark"
-		class="noscroll absolute inset-y-0 right-0 w-full max-w-[640px] overflow-x-hidden overflow-y-auto text-[#e6ebe2] shadow-[-24px_0_60px_rgba(16,22,18,.4)] outline-none"
+		class="noscroll absolute inset-y-0 right-0 w-full max-w-[640px] overflow-x-hidden overflow-y-auto text-popup-text shadow-[-24px_0_60px_rgb(from_var(--color-shade)_r_g_b_/_.4)] outline-none"
 		style="
 			background:
 				radial-gradient(135% 42% at 50% 0%, color-mix(in oklab, {c2} 58%, transparent) 0%, transparent 68%),
 				radial-gradient(100% 55% at 0% 100%, color-mix(in oklab, {c1} 26%, transparent) 0%, transparent 55%),
 				linear-gradient(178deg,
-					color-mix(in oklab, {c1} 74%, #0b0e0c) 0%,
-					color-mix(in oklab, {c1} 32%, #0f120d) 42%,
-					color-mix(in oklab, {c1} 16%, #0d0f0b) 100%);
+					color-mix(in oklab, {c1} 74%, var(--color-popup-base)) 0%,
+					color-mix(in oklab, {c1} 32%, var(--color-popup-base)) 42%,
+					color-mix(in oklab, {c1} 16%, var(--color-popup-base)) 100%);
 			animation: hm-slide-in 300ms cubic-bezier(.22,.7,.2,1);
 		"
 	>
@@ -96,7 +96,7 @@
 					/>
 				{:else}
 					<div
-						class="h-[104px] w-[104px] shrink-0 overflow-hidden shadow-[0_12px_30px_rgba(10,14,11,.35)] sm:h-[152px] sm:w-[152px]"
+						class="h-[104px] w-[104px] shrink-0 overflow-hidden shadow-[0_12px_30px_rgb(from_var(--color-shade)_r_g_b_/_.35)] sm:h-[152px] sm:w-[152px]"
 					>
 						<Sleeve
 							{album}
@@ -211,7 +211,7 @@
 			{/if}
 
 			{#snippet fact(k: string, v: string)}
-				<div class="bg-[#12160f]/60 p-3">
+				<div class="bg-popup/60 p-3">
 					<p class="u-caps font-mono text-[9px] tracking-[0.14em] text-white/40">{k}</p>
 					<p class="mt-1 font-mono">{v}</p>
 				</div>
@@ -314,7 +314,7 @@
 
 			{#if album.review_notes}
 				<div
-					class="mt-7 overflow-hidden rounded-[3px] bg-white text-[15px] text-ink"
+					class="mt-7 overflow-hidden rounded-[3px] bg-card text-[15px] text-ink"
 					style="border-left:4px double var(--color-copper); padding:14px 22px 20px"
 				>
 					<p class="u-caps mb-2 font-mono text-[10px] tracking-[0.14em] text-ink-faint">
@@ -322,7 +322,7 @@
 					</p>
 					<p
 						class="leading-[28px]"
-						style="background-image:repeating-linear-gradient(to bottom, transparent 0 27px, #e0dccf 27px 28px); background-position:0 6px"
+						style="background-image:repeating-linear-gradient(to bottom, transparent 0 27px, var(--color-card-line) 27px 28px); background-position:0 6px"
 					>
 						{album.review_notes}
 					</p>

@@ -395,7 +395,7 @@
 >
 	{#if queue.error}
 		<div
-			class="pointer-events-auto flex max-w-[560px] items-center gap-4 rounded-[3px] border border-copper bg-raised px-4 py-3 text-[13px] shadow-[0_8px_24px_rgba(24,32,26,.18)]"
+			class="pointer-events-auto flex max-w-[560px] items-center gap-4 rounded-[3px] border border-copper bg-raised px-4 py-3 text-[13px] shadow-[0_8px_24px_rgb(from_var(--color-shade)_r_g_b_/_.18)]"
 		>
 			<p>Not saved. {queue.error}</p>
 			<button
@@ -406,7 +406,7 @@
 		</div>
 	{:else if queue.busy}
 		<p
-			class="rounded-[3px] bg-ink px-4 py-3 text-[13px] text-paper shadow-[0_8px_24px_rgba(24,32,26,.18)]"
+			class="rounded-[3px] bg-ink px-4 py-3 text-[13px] text-paper shadow-[0_8px_24px_rgb(from_var(--color-shade)_r_g_b_/_.18)]"
 		>
 			Saving and regrouping songs. This takes a few seconds, and you can keep going.
 		</p>

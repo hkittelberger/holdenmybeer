@@ -1,10 +1,10 @@
 <script lang="ts">
 	// The HK identity mark (from the Claude Design brand set). One flat path,
-	// letters knocked out of a disc via fill-rule. Colour comes from
-	// `currentColor` unless `color` is passed; brand green is #1F4A34.
+	// letters knocked out of a disc via fill-rule. Its colour is
+	// `--color-mark` (routes/palette.css) unless `color` is passed.
 	let {
 		size = 24,
-		color = '#1F4A34',
+		color = 'var(--color-mark)',
 		class: klass = ''
 	}: { size?: number; color?: string; class?: string } = $props();
 </script>

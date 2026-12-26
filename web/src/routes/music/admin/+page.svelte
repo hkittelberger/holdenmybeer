@@ -24,7 +24,7 @@
 				<p class="u-caps font-mono text-[10px] tracking-[0.1em] text-copper">{form.error}</p>
 			{/if}
 			<button
-				class="u-caps w-full rounded-sm bg-ink px-3 py-2.5 font-mono text-[11px] tracking-[0.14em] text-paper hover:bg-copper focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
+				class="u-caps w-full rounded-sm bg-ink px-3 py-2.5 font-mono text-[11px] tracking-[0.14em] text-paper hover:bg-copper hover:text-copper-text focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-copper"
 			>
 				Unlock
 			</button>

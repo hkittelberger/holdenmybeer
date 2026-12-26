@@ -145,14 +145,14 @@
 	/>
 {:else}
 	<div class="fixed inset-0 z-50">
-		<button aria-label="Close album detail" class="absolute inset-0 bg-ink/45" onclick={onclose}
+		<button aria-label="Close album detail" class="absolute inset-0 bg-scrim/45" onclick={onclose}
 		></button>
 		<div
 			role="dialog"
 			aria-modal="true"
 			aria-busy="true"
 			aria-label="Loading album detail"
-			class="absolute inset-y-0 right-0 w-full max-w-[640px] bg-[#12160f] p-7"
+			class="absolute inset-y-0 right-0 w-full max-w-[640px] bg-popup p-7"
 		>
 			<div class="h-8 w-40 animate-pulse rounded bg-white/10"></div>
 			<div class="mt-6 h-32 animate-pulse rounded bg-white/5"></div>

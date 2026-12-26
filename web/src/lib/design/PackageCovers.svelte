@@ -39,7 +39,7 @@
 	{#each covers as a (a.id)}
 		{@const front = a.id === album.id}
 		<div
-			class="absolute top-0 left-0 size-(--front) overflow-hidden shadow-[0_10px_26px_rgba(10,14,11,.45)] transition-[transform,filter,outline-color] duration-300 ease-[cubic-bezier(.22,.7,.2,1)]
+			class="absolute top-0 left-0 size-(--front) overflow-hidden shadow-[0_10px_26px_rgb(from_var(--color-shade)_r_g_b_/_.45)] transition-[transform,filter,outline-color] duration-300 ease-[cubic-bezier(.22,.7,.2,1)]
 				{front
 				? 'z-20 translate-y-[12px]'
 				: 'pointer-events-none translate-x-[44px] outline-2 outline-transparent brightness-[.7] peer-hover:translate-x-[50px] peer-hover:outline-copper-light peer-hover:brightness-100 peer-focus-visible:translate-x-[50px] peer-focus-visible:outline-copper-light peer-focus-visible:brightness-100'}"

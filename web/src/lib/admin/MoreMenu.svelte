@@ -46,7 +46,7 @@
 	</button>
 	{#if open}
 		<ul
-			class="absolute top-full right-0 z-20 mt-1 w-max max-w-[min(280px,75vw)] rounded-[3px] border border-border-strong bg-raised py-1 shadow-[0_8px_24px_rgba(24,32,26,.18)]"
+			class="absolute top-full right-0 z-20 mt-1 w-max max-w-[min(280px,75vw)] rounded-[3px] border border-border-strong bg-raised py-1 shadow-[0_8px_24px_rgb(from_var(--color-shade)_r_g_b_/_.18)]"
 		>
 			{#each items as item (item.text)}
 				<li>

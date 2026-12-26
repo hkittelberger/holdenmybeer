@@ -87,7 +87,7 @@
 						<button
 							class="w-full bg-bar-inactive transition-[filter,opacity] duration-150"
 							style="flex:{r.rp}; {isHot(r.month, 'rp')
-								? 'filter:brightness(1.08); box-shadow:inset 0 0 0 1.5px rgba(24,32,26,.4)'
+								? 'filter:brightness(1.08); box-shadow:inset 0 0 0 1.5px rgb(from var(--color-shade) r g b / .4)'
 								: ''} {dimmed(r.month, 'rp') ? 'opacity:.45' : ''}"
 							aria-label={`${MONTHS[r.month - 1]}: ${r.rp} repeat`}
 							onmouseenter={(e) => enter(e, r.month, 'rp', r.rp)}

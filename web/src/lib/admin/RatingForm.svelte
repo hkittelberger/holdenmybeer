@@ -383,7 +383,7 @@
 
 {#snippet cover(a: AlbumFull, size: string)}
 	<span
-		class="{size} shrink-0 overflow-hidden rounded-[2px] shadow-[0_3px_10px_rgba(24,32,26,.16)]"
+		class="{size} shrink-0 overflow-hidden rounded-[2px] shadow-[0_3px_10px_rgb(from_var(--color-shade)_r_g_b_/_.16)]"
 	>
 		<Sleeve
 			album={{ id: a.id, accent_1: null, accent_2: null }}
