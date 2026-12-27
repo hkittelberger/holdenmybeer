@@ -249,7 +249,12 @@ unused backup) · `settings`
 `year_playlists` `year_playlist_tracks` · rollups: `daily_minutes`
 `monthly_artist_minutes` `yearly_album_minutes` `monthly_discovery` · song
 merging: `songs` `song_reviews` (derived) `song_overrides`
-`edition_overrides` (your decisions).
+`edition_overrides` (your decisions) · golf: `golf_courses`
+`golf_architects` `golf_course_architects` (co-designers each get the credit)
+`golf_milestones` `golf_wishlist_picks` `golf_ranking_editions`
+`golf_ranking_entries` (each Golf Digest list as printed; current, best and
+former ranks are worked out from these) `golf_imports` (what the import last
+wrote) `golf_lookup_cache` (saved course searches).
 
 Counted-play rule everywhere: `source = 'live' OR ms_played >= 30000`.
 All time bucketing is **America/New_York**.
@@ -332,6 +337,33 @@ and clears top songs that were only on the other album.
 The database allows more than two albums in a package; the site shows two.
 Reads are in `web/src/lib/server/album-detail.ts`, writes in `reviews.ts`.
 
+### Golf courses
+
+Tables: `migrations/018_golf.sql`, which only adds. No page shows them yet.
+
+**The import.** My course list lives in `data/golf/` (git-ignored: the notes are
+private). `npm run golf:report` reads it and prints what it found, without a
+database. `npm run golf:import -- ep-some-branch-a1b2` writes it to that Neon
+branch; `.env` needs a connection string for it.
+
+| File in `data/golf/` | What |
+|---|---|
+| `courses.csv`, `my-map.kml` | the spreadsheet and the Google My Maps export |
+| `corrections.json` | my decisions, by the name exactly as the CSV has it: names, cities, old names, shared clubhouses |
+| `positions.csv` | coordinates pasted from Google Maps; these win |
+| `architects.csv` | who designed what, with sources. A row with something in "To do" is skipped; clear the cell and import again |
+| `osm-cache.json`, `check-map.kml` | written by the script: saved OpenStreetMap answers, and every pin to look at in My Maps |
+
+It can be run again at any time. It only changes values nobody has edited since
+the last import, and a course deleted on the site stays deleted.
+
+**The lookup.** `searchCourses()` in `web/src/lib/server/course-lookup.ts` finds a
+course by name with OpenStreetMap's Nominatim. Its rules: one request a second,
+answers saved (`golf_lookup_cache`), and "© OpenStreetMap contributors" shown
+wherever the results are. Another service can replace it by changing that file.
+
+`npm run test:golf` tests the import and the lookup on the local Docker Postgres.
+
 ### Keeping metadata fresh
 
 The hourly logger already fills `tracks` / `albums` / `artists` /
@@ -358,6 +390,7 @@ Run from the repo root; each reads `.env`.
 | `npm run metadata:resolve` | manual version of the hourly drip — backfill `artists`/`albums`/`tracks` from the Spotify API, most-played first, rate-limited & resumable. `-- --limit N` caps it. Then `npm run rollups`. (`-- --batch` needs Spotify Extended Access, which is org-only — it 403s here.) |
 | `npm run colors:extract` | pull the 2-colour accent pair from each album cover (gradient sleeves, album-popup tint). No Spotify API, resumable. Run after new albums appear. |
 | `node --experimental-strip-types --env-file=.env scripts/backfill-primary-live.ts` | copy live rows from `DATABASE_URL_CRON` into `DATABASE_URL` (cutover helper; idempotent) |
+| `npm run golf:report` / `golf:import` | check or import my golf courses, see [Golf courses](#golf-courses) |
 | `npm run rollups` | rebuild all four rollup tables — run after any bulk metadata/plays change |
 
 ---
