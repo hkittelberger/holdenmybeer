@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { getJson } from '$lib/admin/decisions.svelte';
+	import { fetchAerial } from '$lib/admin/golf/aerial';
 	import CourseForm from '$lib/admin/golf/CourseForm.svelte';
 	import GolfPage from '$lib/admin/golf/GolfPage.svelte';
 	import LookupSearch from '$lib/admin/LookupSearch.svelte';
@@ -19,6 +20,20 @@
 	let byHand = $state(false);
 	let form = $state<CourseForm>();
 	let added = $state<{ id: number; name: string; count: number }>();
+
+	/** what became of the new course's aerial view */
+	let aerial = $state('');
+	async function getAerial(id: number) {
+		aerial = 'Fetching its aerial view…';
+		const mine = () => added?.id === id;
+		try {
+			await fetchAerial(id);
+			if (mine()) aerial = 'Its aerial view is ready.';
+		} catch (e) {
+			if (mine())
+				aerial = `No aerial view yet. ${(e as Error).message} You can also do that on its page.`;
+		}
+	}
 
 	const course = (hit?: CourseHit): CourseFields => ({
 		name: hit?.name ?? '',
@@ -42,6 +57,7 @@
 		pgaTourSite: false,
 		collegeHome: null,
 		closed: false,
+		aerialHidden: false,
 		privateNote: ''
 	});
 
@@ -74,6 +90,7 @@
 				<a href="/admin/golf/{added.id}" class="text-copper underline underline-offset-3">Open it</a
 				>
 			</p>
+			{#if aerial}<p class="text-[13px] text-ink-muted">{aerial}</p>{/if}
 		</div>
 	{/if}
 
@@ -128,6 +145,8 @@
 				paste={byHand}
 				onsaved={async (result) => {
 					added = result?.added as typeof added;
+					aerial = '';
+					if (result?.aerial) getAerial(Number(result.aerial));
 					clear();
 					await tick();
 					scrollTo({ top: 0 });

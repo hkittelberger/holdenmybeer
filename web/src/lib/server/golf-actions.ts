@@ -34,6 +34,13 @@ const parse = (form: FormData, key: string): unknown => {
 	}
 };
 export const courseFrom = (form: FormData): CourseFields => readCourse(parse(form, 'course'));
+/** A chosen photo; null when there is none. */
+export function photoFrom(form: FormData): File | null {
+	const file = form.get('photo');
+	if (file === null) return null;
+	if (!(file instanceof File) || !file.size) throw new CourseError('The photo didn’t arrive.');
+	return file;
+}
 export function idsFrom(form: FormData, key: string): number[] {
 	const list = parse(form, key);
 	return Array.isArray(list) ? list.filter((x) => Number.isInteger(x)) : [];

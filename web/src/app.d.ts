@@ -13,6 +13,8 @@ declare global {
 				DATABASE_URL: string;
 				ADMIN_PASSWORD: string;
 				ADMIN_SECRET: string;
+				/** R2: golf photos and aerial views */
+				GOLF_PHOTOS?: import('$lib/server/golf-photos').PhotoBucket;
 			};
 			context?: { waitUntil(promise: Promise<unknown>): void };
 			caches?: CacheStorage;

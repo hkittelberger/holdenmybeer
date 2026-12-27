@@ -41,6 +41,8 @@
 		<CourseForm
 			bind:this={form}
 			course={data.course}
+			id={data.id}
+			pictures={data.pictures}
 			action="?/save"
 			save="Save changes"
 			architects={data.architects}

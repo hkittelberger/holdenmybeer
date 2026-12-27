@@ -35,8 +35,17 @@ export interface CourseFields {
 	/** null: not a college's home course. Empty: it is, but the school is missing */
 	collegeHome: string | null;
 	closed: boolean;
+	/** show the state outline instead of the aerial view */
+	aerialHidden: boolean;
 	privateNote: string;
 }
+
+/** Keys in the photo bucket. */
+export interface Pictures {
+	photo: string | null;
+	aerial: string | null;
+}
+export const photoUrl = (key: string): string => `/golf-photos/${key}`;
 
 /** One row of the admin list. Also what the duplicate check looks at. */
 export interface CourseRow {

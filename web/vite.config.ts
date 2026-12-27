@@ -13,7 +13,11 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			adapter: adapter(),
+			// The real photo bucket is opt-in, because it needs `wrangler login`:
+			// without one every page would fail.
+			adapter: adapter({
+				platformProxy: { remoteBindings: process.env.GOLF_BUCKET === 'real' }
+			}),
 
 			// Content-Security-Policy. `auto` = per-render nonces for SSR pages
 			// (this site is fully SSR on Workers), hashes for anything prerendered.

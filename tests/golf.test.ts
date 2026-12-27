@@ -210,7 +210,7 @@ describe("admin", () => {
     name: " Yale  Golf Course ", formerNames: [], city: "New Haven", region: "CT", country: "US",
     position: { lat: 41.32, lng: -72.98, source: "osm", osmType: "way", osmId: 5, bbox: [-73, 41.3, -72.9, 41.4] },
     played: { year: 2022, month: 6, day: 30 }, architects: ["Seth Raynor", "C.B. Macdonald", "seth raynor"],
-    usOpenYears: [2005, 1999], pgaTourSite: false, collegeHome: "Yale", closed: false, privateNote: " with Sam ", ...over,
+    usOpenYears: [2005, 1999], pgaTourSite: false, collegeHome: "Yale", closed: false, aerialHidden: false, privateNote: " with Sam ", ...over,
   });
   const read = (over = {}) => web.readCourse(sent(over), NOW);
 
@@ -288,5 +288,116 @@ describe("admin", () => {
     assert.equal(rules.nameKey("The Yale Golf Club"), rules.nameKey("Yale Golf Course"));
     assert.notEqual(rules.nameKey("The Golf Club"), "");
     assert.equal(rules.whenPlayed({ year: 2026, month: 7 }), "Jul 2026");
+  });
+});
+
+describe("photos", () => {
+  let photos: any, web: any, jpeg: any, pool: pg.Pool;
+  const realFetch = globalThis.fetch, realError = console.error;
+  const files = new Map<string, Uint8Array>();
+  let broken = false;
+  const bucket = {
+    async put(k: string, v: Uint8Array) { if (broken) throw new Error("down"); files.set(k, v); },
+    async delete(ks: string[]) { if (broken) throw new Error("down"); ks.forEach((k) => files.delete(k)); },
+    async get() { return null; },
+  };
+  before(async () => {
+    const paths = ["golf-photos", "golf-courses"].map((f) => `../web/src/lib/server/${f}.ts`);
+    [photos, web, jpeg] = await Promise.all([...paths, "../web/src/lib/golf/jpeg.ts"].map((f) => import(f)));
+    pool = new pg.Pool({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
+  });
+  after(() => pool.end());
+  beforeEach(() => { files.clear(); broken = false; console.error = () => {}; });
+  afterEach(() => { globalThis.fetch = realFetch; console.error = realError; });
+
+  const part = (marker: number, body: string | number[]) => {
+    const b = typeof body === "string" ? [...Buffer.from(body, "latin1")] : body;
+    return [0xff, marker, (b.length + 2) >> 8, (b.length + 2) & 255, ...b];
+  };
+  const frame = (w: number, h: number) => part(0xc0, [8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]);
+  const picture = (extra: number[] = [], { w = 1600, h = 900, size = 7000, tail = [] as number[] } = {}) =>
+    new Uint8Array([0xff, 0xd8, ...part(0xe0, "JFIF\0abc"), ...extra, ...frame(w, h), ...part(0xda, [0]), ...new Array(size).fill(7), 0xff, 0xd9, ...tail]);
+  const fields = (over = {}) => web.readCourse({
+    name: "Erin Hills", formerNames: [], city: "Hartford", region: "WI", country: "US", position: { lat: 43.24, lng: -88.4, source: "manual" },
+    played: { year: 2022, month: null, day: null }, architects: [], usOpenYears: [], ...over,
+  });
+  const usgs = (answer: () => Response) => { const asked: URL[] = []; globalThis.fetch = (async (u: string) => { asked.push(new URL(u)); return answer(); }) as typeof fetch; return asked; };
+  const image = () => new Response(picture([], { w: 816, h: 360 }), { headers: { "content-type": "image/jpeg" } });
+  const keys = async (id: number) => web.loadPictures(pool, id);
+
+  test("a photo with a location, a comment or an attachment is refused, and stripping fixes it", () => {
+    assert.equal(jpeg.jpegProblem(picture()), "");
+    assert.equal(jpeg.jpegProblem(picture(part(0xe2, "ICC_PROFILE\0x"))), "");
+    for (const hidden of [part(0xe1, "Exif\0\0GPS"), part(0xe1, "http://ns.adobe.com/xap/1.0/\0"), part(0xe2, "MPF\0"), part(0xed, "Photoshop"), part(0xfe, "comment")]) {
+      assert.match(jpeg.jpegProblem(picture(hidden)), /hidden/);
+      assert.deepEqual(jpeg.stripJpeg(picture(hidden)), picture());
+    }
+    assert.match(jpeg.jpegProblem(picture([], { tail: [...Buffer.from("video")] })), /hidden/);
+    assert.match(jpeg.jpegProblem(new Uint8Array(Buffer.from("\x89PNG\r\n"))), /JPEG/);
+    assert.match(jpeg.jpegProblem(new Uint8Array(Buffer.from("<svg onload=alert(1)>"))), /JPEG/);
+    assert.match(jpeg.jpegProblem(picture([], { w: 1601 })), /large/);
+    assert.match(jpeg.jpegProblem(picture([], { size: 500_001 })), /large/);
+  });
+
+  test("replacing or removing a photo leaves one file or none, and a failed save leaves nothing behind", async () => {
+    const add = (key: string | null) => web.addCourse(pool, fields(), [], key);
+    const { id } = await photos.withPhoto(bucket, new Blob([picture()]), add);
+    const first = (await keys(id)).photo;
+    assert.ok(photos.isPhotoKey(first) && files.has(first));
+    await assert.rejects(photos.withPhoto(bucket, new Blob([picture()]), add), web.CourseLooksAdded);
+    assert.deepEqual([...files.keys()], [first]);
+
+    const change = (photo?: string | null) => web.updateCourse(pool, id, fields(), photo);
+    assert.deepEqual(await change(), { unused: [], moved: false });
+    const done = await photos.withPhoto(bucket, new Blob([picture()]), change);
+    assert.deepEqual(done.unused, [first]);
+    await photos.discard(bucket, done.unused);
+    assert.deepEqual([...files.keys()], [(await keys(id)).photo]);
+    await photos.discard(bucket, (await change(null)).unused);
+    assert.equal(files.size, 0);
+
+    broken = true;
+    await assert.rejects(photos.withPhoto(bucket, new Blob([picture()]), change), web.CourseError);
+    await photos.discard(bucket, ["photo-x"]);
+    assert.equal((await keys(id)).photo, null);
+  });
+
+  test("the aerial shows the whole outline without stretching it", () => {
+    const shape = ([w, s, e, n]: number[]) => ((e - w) * Math.cos((((s + n) / 2) * Math.PI) / 180)) / (n - s);
+    const wide = [-88.42, 43.24, -88.38, 43.245], tall = [-88.401, 43.23, -88.399, 43.26];
+    for (const bbox of [wide, tall, null, [-88.4, 43.24, -88.3999, 43.2401]]) {
+      const f = photos.aerialFrame({ lat: 43.24, lng: -88.4, bbox });
+      assert.ok(Math.abs(shape(f) - 816 / 360) < 0.01, String(shape(f)));
+      if (bbox === wide || bbox === tall) assert.ok(f[0] < bbox[0] && f[1] < bbox[1] && f[2] > bbox[2] && f[3] > bbox[3]);
+      else assert.ok(Math.abs((f[3] - f[1]) * 111320 - (1500 * 360) / 816) < 2);
+    }
+  });
+
+  test("an aerial is fetched, replaced, dropped when the pin moves and deleted with the course", async () => {
+    const { id } = await web.addCourse(pool, fields());
+    const asked = usgs(image);
+    const first = await photos.refreshAerial(pool, bucket, id);
+    assert.equal(asked[0].searchParams.get("size"), "816,360");
+    const second = await photos.refreshAerial(pool, bucket, id);
+    assert.deepEqual([[...files.keys()], (await keys(id)).aerial], [[second], second]);
+    assert.notEqual(first, second);
+    const moved = await web.updateCourse(pool, id, fields({ position: { lat: 43.3, lng: -88.4, source: "manual" } }));
+    assert.deepEqual([moved, (await keys(id)).aerial], [{ unused: [second], moved: true }, null]);
+    const third = await photos.refreshAerial(pool, bucket, id);
+    assert.deepEqual(await web.deleteCourse(pool, id), [null, third]);
+  });
+
+  test("a bad answer, or a course abroad, keeps things as they were", async () => {
+    const { id } = await web.addCourse(pool, fields());
+    const fails = () => assert.rejects(photos.refreshAerial(pool, bucket, id), photos.AerialError);
+    for (const answer of [
+      () => new Response("", { status: 503 }), () => Response.json({ error: {} }), () => { throw new Error("timeout"); },
+      () => new Response(picture([], { size: 100 }), { headers: { "content-type": "image/jpeg" } }),
+    ]) { usgs(answer); await fails(); }
+    usgs(image); broken = true; await fails(); broken = false;
+    await web.updateCourse(pool, id, fields({ region: "FR", country: "FR" }));
+    await fails();
+    assert.deepEqual([files.size, (await keys(id)).aerial], [0, null]);
+    await assert.rejects(photos.refreshAerial(pool, bucket, 999), web.CourseGone);
   });
 });

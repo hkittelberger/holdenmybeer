@@ -10,6 +10,12 @@
 	},
 	"observability": { "enabled": true },
 
+	// Golf photos and aerial views. `remote`: there is no stand-in on this
+	// computer. A local server needs GOLF_BUCKET=real and `wrangler login`.
+	"r2_buckets": [
+		{ "binding": "GOLF_PHOTOS", "bucket_name": "holdenmybeer-golf-photos", "remote": true }
+	],
+
 	// Custom domain. Requires the `holdenmybeer.me` zone to be in this
 	// Cloudflare account — on deploy, Cloudflare provisions the DNS record
 	// and TLS cert automatically. Comment these out for the first deploy if

@@ -9,6 +9,7 @@ import {
 	missing,
 	type CourseFields,
 	type CourseRow,
+	type Pictures,
 	type Position
 } from '../golf/course.ts';
 
@@ -56,8 +57,20 @@ export async function loadCourse(
 				'osmType', c.osm_type, 'osmId', c.osm_id, 'bbox', c.bbox) as position,
 			${PLAYED} as played, ${DESIGNERS} as architects,
 			c.us_open_years as "usOpenYears", c.pga_tour_site as "pgaTourSite",
-			c.college_home as "collegeHome", c.closed, coalesce(c.private_note, '') as "privateNote"
+			c.college_home as "collegeHome", c.closed, c.aerial_hidden as "aerialHidden",
+			coalesce(c.private_note, '') as "privateNote"
 		 from golf_courses c where c.id = $1`,
+		[id]
+	);
+	return rows[0];
+}
+
+export async function loadPictures(
+	db: Pool | PoolClient,
+	id: number
+): Promise<Pictures | undefined> {
+	const { rows } = await db.query<Pictures>(
+		`select photo_key as photo, aerial_key as aerial from golf_courses where id = $1`,
 		[id]
 	);
 	return rows[0];
@@ -131,6 +144,7 @@ export function readCourse(raw: unknown, now = new Date()): CourseFields {
 		pgaTourSite: r.pgaTourSite === true,
 		collegeHome: r.collegeHome === null || r.collegeHome === undefined ? null : text(r.collegeHome),
 		closed: r.closed === true,
+		aerialHidden: r.aerialHidden === true,
 		privateNote: typeof r.privateNote === 'string' ? r.privateNote.trim() : ''
 	};
 	// The server runs on UTC, so "today" may have started already where the curator is.
@@ -212,7 +226,7 @@ async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>):
 }
 
 const COLUMNS =
-	'name former_names city region country lat lng location_source osm_type osm_id bbox played_year played_month played_day closed us_open_years pga_tour_site college_home private_note'.split(
+	'name former_names city region country lat lng location_source osm_type osm_id bbox played_year played_month played_day closed us_open_years pga_tour_site college_home aerial_hidden private_note'.split(
 		' '
 	);
 function values(c: CourseFields): unknown[] {
@@ -237,6 +251,7 @@ function values(c: CourseFields): unknown[] {
 		c.usOpenYears,
 		c.pgaTourSite,
 		c.collegeHome,
+		c.aerialHidden,
 		c.privateNote || null
 	];
 }
@@ -249,7 +264,8 @@ function values(c: CourseFields): unknown[] {
 export function addCourse(
 	pool: Pool,
 	course: CourseFields,
-	different: number[] = []
+	different: number[] = [],
+	photo: string | null = null
 ): Promise<{ id: number; count: number }> {
 	return transaction(pool, async (db) => {
 		await db.query(`lock table golf_courses in share row exclusive mode`);
@@ -262,32 +278,61 @@ export function addCourse(
 			slugify(`${course.name} ${course.city} ${course.region}`)
 		]);
 		const made = await db.query<{ id: number }>(
-			`insert into golf_courses (slug, ${COLUMNS.join(', ')})
-			 values ($1, ${COLUMNS.map((_, i) => `$${i + 2}`).join(', ')}) returning id`,
-			[slug, ...values(course)]
+			`insert into golf_courses (slug, photo_key, ${COLUMNS.join(', ')})
+			 values ($1, $2, ${COLUMNS.map((_, i) => `$${i + 3}`).join(', ')}) returning id`,
+			[slug, photo, ...values(course)]
 		);
 		await credit(db, made.rows[0].id, course.architects);
 		return { id: made.rows[0].id, count: rows.length + 1 };
 	});
 }
 
-/** The slug stays, so links to the course keep working after a rename. */
-export function updateCourse(pool: Pool, id: number, course: CourseFields): Promise<void> {
+/**
+ * The slug stays, so links to the course keep working after a rename.
+ * `photo`: a new photo's key, null to remove the photo, undefined to leave it.
+ * An aerial view of the old position goes. Returns the files nothing uses now.
+ */
+export function updateCourse(
+	pool: Pool,
+	id: number,
+	course: CourseFields,
+	photo?: string | null
+): Promise<{ unused: string[]; moved: boolean }> {
 	return transaction(pool, async (db) => {
-		const done = await db.query(
+		const { rows } = await db.query<Position & Pictures & { country: string }>(
+			`select lat, lng, bbox, country, photo_key as photo, aerial_key as aerial
+			 from golf_courses where id = $1 for update`,
+			[id]
+		);
+		const old = rows[0];
+		if (!old) throw new CourseGone();
+		const place = (c: { lat: number; lng: number; bbox: number[] | null }, country: string) =>
+			JSON.stringify([c.lat, c.lng, c.bbox, country === 'US']);
+		const moved = place(old, old.country) !== place(course.position!, course.country);
+		await db.query(
 			`update golf_courses set ${COLUMNS.map((c, i) => `${c} = $${i + 2}`).join(', ')},
 			 updated_at = now() where id = $1`,
 			[id, ...values(course)]
 		);
-		if (!done.rowCount) throw new CourseGone();
+		await db.query(`update golf_courses set photo_key = $2, aerial_key = $3 where id = $1`, [
+			id,
+			photo === undefined ? old.photo : photo,
+			moved ? null : old.aerial
+		]);
 		await credit(db, id, course.architects);
+		const unused = [photo === undefined ? null : old.photo, moved ? old.aerial : null];
+		return { unused: unused.filter((k) => k !== null), moved };
 	});
 }
 
-/** Its credits and milestone go with it. Deleting twice is fine. */
-export function deleteCourse(pool: Pool, id: number): Promise<void> {
+/** Its credits and milestone go with it. Deleting twice is fine. Returns its files. */
+export function deleteCourse(pool: Pool, id: number): Promise<(string | null)[]> {
 	return transaction(pool, async (db) => {
-		await db.query(`delete from golf_courses where id = $1`, [id]);
+		const { rows } = await db.query<Pictures>(
+			`delete from golf_courses where id = $1 returning photo_key as photo, aerial_key as aerial`,
+			[id]
+		);
 		await dropUnusedArchitects(db);
+		return rows.flatMap((r) => [r.photo, r.aerial]);
 	});
 }

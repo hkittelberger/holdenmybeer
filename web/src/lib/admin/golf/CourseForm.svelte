@@ -13,13 +13,16 @@
 		parseYears,
 		whenPlayed,
 		type CourseFields,
-		type CourseRow
+		type CourseRow,
+		type Pictures
 	} from '$lib/golf/course';
 	import { COUNTRIES, STATES, fromRegionKey, placeName, regionKey } from '$lib/golf/places';
+	import AerialField from './AerialField.svelte';
 	import DateFirstPlayed, { localToday, openWhen, readWhen } from './DateFirstPlayed.svelte';
 	import NameTags, { withName } from './NameTags.svelte';
 	import Notice from './Notice.svelte';
 	import PasteCoordinates from './PasteCoordinates.svelte';
+	import PhotoField, { type PhotoChange } from './PhotoField.svelte';
 	import PinMap from './PinMap.svelte';
 
 	let {
@@ -29,6 +32,8 @@
 		architects,
 		others = [],
 		paste = false,
+		id,
+		pictures = { photo: null, aerial: null },
 		onsaved,
 		extra
 	}: {
@@ -43,6 +48,9 @@
 		others?: CourseRow[];
 		/** offer "Paste coordinates" */
 		paste?: boolean;
+		/** the course being edited; none when adding */
+		id?: number;
+		pictures?: Pictures;
 		onsaved?: (data: Record<string, unknown> | undefined) => void;
 		/** beside the save button */
 		extra?: Snippet;
@@ -67,10 +75,13 @@
 		college: c.collegeHome !== null,
 		school: c.collegeHome ?? '',
 		status: c.closed ? 'Closed' : 'Open',
+		aerialHidden: c.aerialHidden,
 		note: c.privateNote
 	});
 	// svelte-ignore state_referenced_locally
 	let draft = $state(open(course));
+	let photo = $state.raw<PhotoChange>(null);
+	let aerial = $state<AerialField>();
 	/** the look-alikes that are other courses */
 	let different = $state<number[]>([]);
 
@@ -86,6 +97,7 @@
 		pgaTourSite: draft.pgaTour,
 		collegeHome: draft.college ? draft.school.trim() : null,
 		closed: draft.status === 'Closed',
+		aerialHidden: draft.aerialHidden,
 		privateNote: draft.note.trim()
 	});
 
@@ -101,7 +113,11 @@
 	// svelte-ignore state_referenced_locally
 	let kept = $state(JSON.stringify(draft));
 	let saved = $state(false);
-	const changed = $derived(JSON.stringify(draft) !== kept);
+	const changed = $derived(JSON.stringify(draft) !== kept || photo !== null);
+	/** the pin as last opened or saved */
+	// svelte-ignore state_referenced_locally
+	let keptPin = $state(JSON.stringify([draft.position, draft.region]));
+	const moved = $derived(JSON.stringify([draft.position, draft.region]) !== keptPin);
 
 	const submit: SubmitFunction = ({ formData, cancel }) => {
 		if (busy || problem) return cancel();
@@ -111,17 +127,24 @@
 		draft.architectText = draft.formerText = '';
 		formData.set('course', JSON.stringify(sent));
 		formData.set('different', JSON.stringify(different));
+		if (photo === 'remove') formData.set('removePhoto', '1');
+		else if (photo) formData.set('photo', photo.file, 'photo.jpg');
 		busy = true;
 		saved = false;
 		failed = '';
 		return async ({ result }) => {
-			busy = false;
 			if (result.type === 'success') {
 				kept = JSON.stringify(draft);
-				saved = true;
 				onsaved?.(result.data);
+				// the new pictures first, so nothing blinks or asks for a deleted one
 				await invalidateAll();
+				keptPin = JSON.stringify([draft.position, draft.region]);
+				photo = null;
+				busy = false;
+				saved = true;
+				if (result.data?.aerial) aerial?.refresh();
 			} else {
+				busy = false;
 				failed =
 					(result.type === 'failure' && result.data?.error) ||
 					'Not saved. The connection dropped, and everything you entered is still here.';
@@ -157,7 +180,7 @@
 	const pair = 'grid grid-cols-2 items-start gap-5 max-[780px]:grid-cols-1';
 </script>
 
-<form method="POST" {action} use:enhance={submit}>
+<form method="POST" {action} enctype="multipart/form-data" use:enhance={submit}>
 	<div class="space-y-[22px] transition-opacity {busy ? 'opacity-45' : ''}" inert={busy}>
 		{#if alike.length}
 			<div role="alert" class="rounded-sm border border-copper bg-copper-wash p-4">
@@ -278,12 +301,23 @@
 		</div>
 
 		<div class={pair}>
-			<NameTags
-				label="Formerly"
-				note="Old names, shown on hover"
-				bind:names={draft.former}
-				bind:text={draft.formerText}
-			/>
+			<div class="space-y-[22px]">
+				<PhotoField saved={pictures.photo} bind:change={photo} />
+				{#if id}
+					<AerialField
+						bind:this={aerial}
+						{id}
+						saved={pictures.aerial}
+						inUs={draft.region.startsWith('US-')}
+						{moved}
+						bind:hidden={draft.aerialHidden}
+					/>
+				{:else if draft.region.startsWith('US-')}
+					<p class="text-[13px] leading-[18px] text-ink-muted">
+						Without a photo, the map shows an aerial view. It is fetched after you save.
+					</p>
+				{/if}
+			</div>
 			<div class="space-y-5">
 				<div role="group" aria-label="Badges">
 					<span class={formLabel}>Badges</span>
@@ -337,6 +371,12 @@
 					<span class={formLabel}>Status</span>
 					<MetricToggle options={['Open', 'Closed']} name="Status" tall bind:value={draft.status} />
 				</div>
+				<NameTags
+					label="Formerly"
+					note="Old names, shown on hover"
+					bind:names={draft.former}
+					bind:text={draft.formerText}
+				/>
 			</div>
 		</div>
 
