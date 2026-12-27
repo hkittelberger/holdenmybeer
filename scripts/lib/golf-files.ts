@@ -5,7 +5,8 @@ export type Pin = { name: string; address: string; city: string; region: string;
 export type SheetRow = { row: number; name: string; city: string; region: string; year: number; note: string };
 /** One entry per course to correct, keyed by the name exactly as the sheet has it. */
 export type Correction = Partial<{
-  name: string; city: string; region: string; country: string; year: number; month: number; day: number;
+  /** The name shown. After a rename, the old ones go in formerNames ("Formerly …" on hover). */
+  name: string; formerNames: string[]; city: string; region: string; country: string; year: number; month: number; day: number;
   closed: boolean; usOpenYears: number[]; pgaTourSite: boolean; collegeHome: string | null;
   /** "way/123" picks that OpenStreetMap match; null refuses every match. */
   osm: string | null;
@@ -135,8 +136,10 @@ export function readPositions(path: string): Map<string, { lat: number; lng: num
   const name = head.indexOf("Course"), at = head.indexOf("Coordinates");
   if (name < 0 || at < 0) throw new Error(`${path}: needs "Course" and "Coordinates" columns`);
   for (const r of rows) {
-    const value = squash(r[at] ?? "");
+    let value = squash(r[at] ?? "");
     if (!value) continue;
+    // Pasted in a text editor, the comma has no quotes and splits the pair over two cells.
+    if (/^-?\d+\.\d+$/.test(value) && /^\s*-?\d+\.\d+\s*$/.test(r[at + 1] ?? "")) value += `, ${squash(r[at + 1])}`;
     const m = value.match(/^\(?(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\)?$/);
     if (!m) throw new Error(`${path}: can't read the coordinates for "${r[name]}": ${value}`);
     out.set(r[name], { lat: Number(m[1]), lng: Number(m[2]) });

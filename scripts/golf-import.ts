@@ -115,6 +115,7 @@ list("Top 100 overall", ranks("overall"));
 list("US Open", notes.filter((x) => x.n.usOpenYears.length).map(({ r, n }) => `${squash(r.name)}: ${n.usOpenYears.join(", ")}`));
 list("PGA Tour site", notes.filter((x) => x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ") || "added in corrections"}`));
 list("College home course", notes.filter((x) => x.n.collegeHome).map(({ r, n }) => `${squash(r.name)}: ${n.collegeHome}`));
+list("Renamed (old name on hover)", sheet.flatMap((r) => (fixes[r.name]?.formerNames ? [`${fixes[r.name].name ?? squash(r.name)}: formerly ${fixes[r.name].formerNames!.join(", ")}`] : [])));
 list("Closed", notes.filter((x) => x.n.closed).map(({ r }) => squash(r.name)));
 list("No badge fits, kept as the private note", notes.filter((x) => x.n.other.length && !x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ")}`));
 
