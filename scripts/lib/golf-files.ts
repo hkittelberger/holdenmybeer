@@ -11,6 +11,8 @@ export type Correction = Partial<{
   osm: string | null;
   /** Name to search for when OpenStreetMap uses a different one. */
   osmSearch: string;
+  /** Shares a clubhouse with this course (named as in the CSV), so it gets the same pin. */
+  samePinAs: string;
   lat: number; lng: number;
 }>;
 
@@ -124,3 +126,22 @@ export function readNote(note: string): NoteFacts {
   }
   return out;
 }
+
+/** positions.csv: coordinates pasted from Google Maps ("30.123, -95.456"), by course name. */
+export function readPositions(path: string): Map<string, { lat: number; lng: number }> {
+  const out = new Map<string, { lat: number; lng: number }>();
+  if (!existsSync(path)) return out;
+  const [head, ...rows] = parseCsv(readFileSync(path, "utf8"));
+  const name = head.indexOf("Course"), at = head.indexOf("Coordinates");
+  if (name < 0 || at < 0) throw new Error(`${path}: needs "Course" and "Coordinates" columns`);
+  for (const r of rows) {
+    const value = squash(r[at] ?? "");
+    if (!value) continue;
+    const m = value.match(/^\(?(-?\d{1,2}\.\d+)\s*[, ]\s*(-?\d{1,3}\.\d+)\)?$/);
+    if (!m) throw new Error(`${path}: can't read the coordinates for "${r[name]}": ${value}`);
+    out.set(r[name], { lat: Number(m[1]), lng: Number(m[2]) });
+  }
+  return out;
+}
+
+export type Position = { lat: number; lng: number; source: "osm" | "my_maps" | "manual"; note: string };

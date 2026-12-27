@@ -6,10 +6,12 @@
  *
  * Reads   courses.csv, my-map.kml, corrections.json (my decisions, keyed by the
  *         course name exactly as the CSV has it)
+ *         positions.csv (coordinates pasted from Google Maps; these win)
  * Writes  osm-cache.json (OpenStreetMap answers, so nothing is asked twice)
+ *         check-map.kml (every position, to import into Google My Maps and look at)
  */
-import { existsSync } from "node:fs";
-import { editDistance, miles, readCorrections, readNote, readPins, readSheet, sameKey, splitName, squash, type Pin, type SheetRow } from "./lib/golf-files.ts";
+import { existsSync, writeFileSync } from "node:fs";
+import { editDistance, miles, readCorrections, readNote, readPins, readPositions, readSheet, sameKey, splitName, squash, type Pin, type Position, type SheetRow } from "./lib/golf-files.ts";
 import { matchCourse, osmRef, placeCity, STATES, type Match } from "./lib/golf-match.ts";
 import { Nominatim } from "./lib/nominatim.ts";
 
@@ -19,13 +21,14 @@ for (const f of ["courses.csv", "my-map.kml"]) {
 }
 const YEARS: Record<number, number> = { 2012: 2, 2013: 3, 2014: 3, 2015: 8, 2016: 14, 2017: 9, 2018: 13, 2019: 22, 2020: 20, 2021: 29, 2022: 29, 2023: 19, 2024: 17, 2025: 11, 2026: 10 };
 const REGIONS: Record<string, number> = { TX: 117, MA: 19 };
-const US_OPEN: Record<string, number[]> = { "Erin Hills Golf Course": [2017], "The Country Club": [1913, 1963, 1988, 2022] };
 
 const sheet = readSheet(`${DIR}/courses.csv`);
 const pins = readPins(`${DIR}/my-map.kml`);
 const fixes = readCorrections(`${DIR}/corrections.json`);
-const unknown = Object.keys(fixes).filter((k) => !sheet.some((r) => r.name === k));
-if (unknown.length) throw new Error(`corrections.json names courses the sheet doesn't have: ${unknown.join(", ")}`);
+const pasted = readPositions(`${DIR}/positions.csv`);
+const known = new Set(sheet.map((r) => r.name));
+const unknown = [...Object.keys(fixes), ...Object.values(fixes).flatMap((f) => f.samePinAs ?? []), ...pasted.keys()].filter((k) => !known.has(k));
+if (unknown.length) throw new Error(`corrections.json or positions.csv names courses the sheet doesn't have: ${unknown.join(", ")}`);
 
 const title = (s: string) => console.log(`\n## ${s}\n`);
 const line = (...parts: (string | number)[]) => console.log("- " + parts.join(" | "));
@@ -75,7 +78,8 @@ title("Suggested cleanups");
 const spaced = sheet.filter((r) => [r.name, r.city, r.region, r.note].some((v) => v !== squash(v)));
 line(`stray spaces in ${spaced.length} rows, all trimmed on import`);
 const tidy = (s: string) => squash(s).replace(/\bGlub\b/g, "Club").replace(/\bCouse\b/g, "Course").replace(/\bGolf Golf\b/g, "Golf").replace(/\bclub\b/g, "Club").replace(/\bGC\b/g, "Golf Club");
-for (const r of sheet) if (tidy(r.name) !== squash(r.name)) line(`name: ${squash(r.name)}`, `→ ${tidy(r.name)}`);
+for (const r of sheet) if (fixes[r.name]?.name || fixes[r.name]?.city) line("corrected", squash(r.name), `${fixes[r.name].name ?? squash(r.name)}, ${fixes[r.name].city ?? squash(r.city)}`);
+for (const r of sheet) if (!fixes[r.name]?.name && tidy(r.name) !== squash(r.name)) line(`name: ${squash(r.name)}`, `→ ${tidy(r.name)}`);
 for (const r of sheet) {
   const m = matches.get(r)!, city = m.place && placeCity(m.place);
   if (!m.cityCenter) line(`city: ${squash(r.city)} ${r.region} (${squash(r.name)})`, `not a known place${city ? `, OSM says ${city}` : ""}`);
@@ -83,7 +87,7 @@ for (const r of sheet) {
 console.log("\nCity differs from OpenStreetMap's address (often fine: mailing address or neighborhood):");
 for (const r of sheet) {
   const m = matches.get(r)!, city = m.place && placeCity(m.place);
-  if (city && m.cityCenter && !/town|village|municipal/i.test(city) && sameKey(city) !== sameKey(r.city)) line(squash(r.name), `sheet ${squash(r.city)}`, `OSM ${city}`, `${mi(m.fromCity)} from ${squash(r.city)}`);
+  if (city && m.cityCenter && !/town|village|municipal/i.test(city) && sameKey(city) !== sameKey(fixes[r.name]?.city ?? r.city)) line(squash(r.name), `sheet ${squash(r.city)}`, `OSM ${city}`, `${mi(m.fromCity)} from ${squash(r.city)}`);
 }
 
 console.log("\nPossible duplicates:");
@@ -100,21 +104,51 @@ if (!dup) line("none");
 
 // ---- Notes
 title("Read from the notes");
-const notes = sheet.map((r) => ({ r, n: readNote(r.note) }));
+const notes = sheet.map((r) => {
+  const n = readNote(r.note), f = fixes[r.name] ?? {};
+  return { r, n: { ...n, usOpenYears: f.usOpenYears ?? n.usOpenYears, pgaTourSite: f.pgaTourSite ?? n.pgaTourSite, collegeHome: f.collegeHome === undefined ? n.collegeHome : f.collegeHome, closed: f.closed ?? n.closed } };
+});
 const list = (label: string, items: string[]) => { console.log(`${label}: ${items.length}`); for (const i of items) line(i); console.log(); };
 const ranks = (l: string) => notes.flatMap(({ r, n }) => n.ranks.filter((x) => x.list === l).map((x) => ({ r, rank: x.rank }))).sort((a, b) => a.rank - b.rank).map((x) => `#${x.rank} ${squash(x.r.name)}`);
 list("Top 100 Public", ranks("public"));
 list("Top 100 overall", ranks("overall"));
-list("US Open", notes.filter((x) => x.n.usOpenYears.length).map(({ r, n }) => {
-  const real = US_OPEN[squash(r.name)];
-  return `${squash(r.name)}: notes say ${n.usOpenYears.join(", ")}${real && String(real) !== String(n.usOpenYears) ? ` → suggest ${real.join(", ")}` : ""}`;
-}));
-list("PGA Tour site", notes.filter((x) => x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ")}`));
+list("US Open", notes.filter((x) => x.n.usOpenYears.length).map(({ r, n }) => `${squash(r.name)}: ${n.usOpenYears.join(", ")}`));
+list("PGA Tour site", notes.filter((x) => x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ") || "added in corrections"}`));
 list("College home course", notes.filter((x) => x.n.collegeHome).map(({ r, n }) => `${squash(r.name)}: ${n.collegeHome}`));
 list("Closed", notes.filter((x) => x.n.closed).map(({ r }) => squash(r.name)));
 list("No badge fits, kept as the private note", notes.filter((x) => x.n.other.length && !x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ")}`));
 
 // ---- Positions
+/** Pasted coordinates win, then a shared clubhouse, then OpenStreetMap unless my own pin falls outside its outline. */
+function position(row: SheetRow): Position | null {
+  const fix = fixes[row.name] ?? {}, paste = pasted.get(row.name);
+  if (paste) return { ...paste, source: "manual", note: "pasted from Google Maps" };
+  if (fix.lat !== undefined && fix.lng !== undefined) return { lat: fix.lat, lng: fix.lng, source: "manual", note: "set in corrections" };
+  if (fix.samePinAs) {
+    const other = position(sheet.find((r) => r.name === fix.samePinAs)!);
+    return other && { ...other, note: `same clubhouse as ${fix.samePinAs}` };
+  }
+  const pin = pairs.find((p) => p.row === row)!.pin, place = matches.get(row)!.place;
+  const own = pin?.lat != null && pin.lng != null ? { lat: pin.lat, lng: pin.lng } : null;
+  if (place) {
+    const [south, north, west, east] = place.boundingbox.map(Number);
+    if (own && !(own.lat >= south && own.lat <= north && own.lng >= west && own.lng <= east)) {
+      return { ...own, source: "my_maps", note: "your pin, which is outside OpenStreetMap's outline" };
+    }
+    return { lat: Number(place.lat), lng: Number(place.lon), source: "osm", note: place.name };
+  }
+  return own && { ...own, source: "my_maps", note: "your pin" };
+}
+const positions = new Map(sheet.map((r) => [r, position(r)]));
+title("Where each pin comes from");
+for (const [source, label] of [["osm", "OpenStreetMap"], ["my_maps", "My Maps pins"], ["manual", "Pasted from Google Maps"]]) line(`${label}: ${[...positions.values()].filter((p) => p?.source === source).length}`);
+for (const [r, p] of positions) if (p && (p.source !== "osm" || p.note.startsWith("same clubhouse"))) line(squash(r.name), p.note);
+const missing = sheet.filter((r) => !positions.get(r));
+console.log(`\nStill no position: ${missing.length}`);
+for (const r of missing) line(squash(r.name), `${squash(r.city)} ${r.region}`);
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+writeFileSync(`${DIR}/check-map.kml`, `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Position check</name>\n${[...positions].flatMap(([r, p]) => (p ? [`<Placemark><name>${esc(fixes[r.name]?.name ?? squash(r.name))}</name><description>${esc(`${p.source}: ${p.note}`)}</description><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`] : [])).join("\n")}\n</Document></kml>\n`);
+
 title("OpenStreetMap matches");
 const LEVELS = { sure: "Sure", club: "Right club, but this layout isn't labeled separately (uses the club's position)", check: "Please check", none: "No match" };
 for (const [level, label] of Object.entries(LEVELS)) {
