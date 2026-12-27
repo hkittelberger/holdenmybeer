@@ -44,6 +44,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 		response.headers.set(k, v);
 	}
 
+	// Admin pages, and their redirects, stay out of search engines.
+	if (/^\/(music\/)?admin(\/|$)/.test(url.pathname)) {
+		response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+	}
+
 	// Long-cache immutable build assets; everything else negotiates normally.
 	if (url.pathname.startsWith('/_app/immutable/')) {
 		response.headers.set('Cache-Control', 'public, max-age=31536000, immutable');

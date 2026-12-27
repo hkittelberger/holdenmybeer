@@ -1,5 +1,5 @@
-import { fail, redirect } from '@sveltejs/kit';
-import { COOKIE_NAME, tokenValid, widenCookie } from '$lib/server/auth';
+import { fail } from '@sveltejs/kit';
+import { COOKIE_NAME, requireAdmin, tokenValid } from '$lib/server/auth';
 import { withPool } from '$lib/server/db';
 import { savePlaylists, saveSetting, upsertAlbum } from '$lib/server/catalogue-write';
 import {
@@ -15,9 +15,8 @@ import { loadDecisions, loadReviews } from '$lib/server/song-decisions';
 import type { AlbumFull } from '$lib/spotify-types';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ cookies }) => {
-	if (!(await tokenValid(cookies.get(COOKIE_NAME)))) throw redirect(303, '/music/admin');
-	widenCookie(cookies);
+export const load: PageServerLoad = async ({ cookies, url }) => {
+	await requireAdmin(cookies, url);
 
 	return withPool(async (pool) => {
 		const yearsQ = pool.query<{ year: number }>(`

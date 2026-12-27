@@ -1,5 +1,6 @@
 /** Reads the private files in data/golf (git-ignored). No database, no network. */
 import { existsSync, readFileSync } from "node:fs";
+import type { Place } from "./nominatim.ts";
 
 export type Pin = { name: string; address: string; city: string; region: string; year: number | null; lat: number | null; lng: number | null; hasPhoto: boolean };
 export type SheetRow = { row: number; name: string; city: string; region: string; year: number; note: string };
@@ -147,4 +148,4 @@ export function readPositions(path: string): Map<string, { lat: number; lng: num
   return out;
 }
 
-export type Position = { lat: number; lng: number; source: "osm" | "my_maps" | "manual"; note: string };
+export type Position = { lat: number; lng: number; source: "osm" | "my_maps" | "manual"; note: string; place?: Place };

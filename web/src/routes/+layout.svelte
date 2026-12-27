@@ -32,7 +32,7 @@
 		{ href: '/design', label: 'Design' },
 		{ href: '/music', label: 'Music', menu: true },
 		{ href: '/photos', label: 'Photos' },
-		{ href: '/music/admin', label: 'Admin' }
+		{ href: '/admin', label: 'Admin' }
 	];
 	const music = [
 		{ href: '/music', label: 'Ranking', desc: 'Rated album catalogue' },
@@ -47,7 +47,9 @@
 	const isActive = (href: string) =>
 		href === '/'
 			? page.url.pathname === '/'
-			: page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+			: page.url.pathname === href ||
+				page.url.pathname.startsWith(href + '/') ||
+				(href === '/admin' && page.url.pathname.startsWith('/music/admin'));
 	const isExact = (href: string) => page.url.pathname === href;
 
 	// close everything on navigation

@@ -13,7 +13,9 @@
     "metadata:resolve": "node --experimental-strip-types --env-file=.env scripts/resolve-metadata.ts",
     "colors:extract": "node --experimental-strip-types --env-file=.env scripts/extract-cover-colors.ts",
     "golf:report": "node --experimental-strip-types scripts/golf-import.ts",
+    "golf:import": "node --experimental-strip-types --env-file=.env scripts/golf-import.ts import",
     "test:songs": "npm run build && node --experimental-strip-types --test tests/*.test.ts",
+    "test:golf": "node --experimental-strip-types --test tests/golf.test.ts",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json"
   },
   "dependencies": {

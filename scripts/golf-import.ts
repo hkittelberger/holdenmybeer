@@ -1,8 +1,12 @@
 /**
- * Golf courses: reads data/golf and reports what an import would use.
- * Report only. It has no database code yet, so it cannot change anything.
+ * Golf courses: reads data/golf, then reports on it or imports it.
  *
- *   npm run golf:report
+ *   npm run golf:report                          no database, only prints
+ *   npm run golf:import -- ep-some-branch-a1b2   writes to that Neon branch
+ *
+ * The import needs migration 018. The branch is always named by its endpoint
+ * ID, and the connection string is the one in .env with that host, so it can't
+ * write to a database by accident. Running it again is safe: see golf-write.ts.
  *
  * Reads   courses.csv, my-map.kml, corrections.json (my decisions, keyed by the
  *         course name exactly as the CSV has it)
@@ -11,11 +15,24 @@
  *         check-map.kml (every position, to import into Google My Maps and look at)
  */
 import { existsSync, writeFileSync } from "node:fs";
+import { Client } from "pg";
 import { editDistance, miles, readCorrections, readNote, readPins, readPositions, readSheet, sameKey, splitName, squash, type Pin, type Position, type SheetRow } from "./lib/golf-files.ts";
 import { matchCourse, osmRef, placeCity, STATES, type Match } from "./lib/golf-match.ts";
+import { importCourses, type CourseRow } from "./lib/golf-write.ts";
 import { Nominatim } from "./lib/nominatim.ts";
+import { pgConnectionString } from "../src/lib/pg-conn.ts";
 
 const DIR = "data/golf";
+const args = process.argv.slice(2);
+const importing = args[0] === "import";
+const branch = args[1] ?? "";
+let url = "";
+if (importing) {
+  url = Object.values(process.env).find((v) => v && /^postgres(ql)?:/.test(v) && branch.startsWith("ep-") && new URL(v).hostname.split(".")[0].replace(/-pooler$/, "") === branch) ?? "";
+  if (!url) { console.error(`Name the Neon branch to write to (ep-...). .env has no connection string for "${branch}".`); process.exit(1); }
+}
+/** The report. Silent while importing. */
+const say = (text = "") => { if (!importing) console.log(text); };
 for (const f of ["courses.csv", "my-map.kml"]) {
   if (!existsSync(`${DIR}/${f}`)) { console.error(`Missing ${DIR}/${f}`); process.exit(1); }
 }
@@ -30,8 +47,8 @@ const known = new Set(sheet.map((r) => r.name));
 const unknown = [...Object.keys(fixes), ...Object.values(fixes).flatMap((f) => f.samePinAs ?? []), ...pasted.keys()].filter((k) => !known.has(k));
 if (unknown.length) throw new Error(`corrections.json or positions.csv names courses the sheet doesn't have: ${unknown.join(", ")}`);
 
-const title = (s: string) => console.log(`\n## ${s}\n`);
-const line = (...parts: (string | number)[]) => console.log("- " + parts.join(" | "));
+const title = (s: string) => say(`\n## ${s}\n`);
+const line = (...parts: (string | number)[]) => say("- " + parts.join(" | "));
 const mi = (n: number | null) => (n === null ? "?" : `${n.toFixed(1)} mi`);
 
 // ---- Rows and pins
@@ -84,13 +101,13 @@ for (const r of sheet) {
   const m = matches.get(r)!, city = m.place && placeCity(m.place);
   if (!m.cityCenter) line(`city: ${squash(r.city)} ${r.region} (${squash(r.name)})`, `not a known place${city ? `, OSM says ${city}` : ""}`);
 }
-console.log("\nCity differs from OpenStreetMap's address (often fine: mailing address or neighborhood):");
+say("\nCity differs from OpenStreetMap's address (often fine: mailing address or neighborhood):");
 for (const r of sheet) {
   const m = matches.get(r)!, city = m.place && placeCity(m.place);
   if (city && m.cityCenter && !/town|village|municipal/i.test(city) && sameKey(city) !== sameKey(fixes[r.name]?.city ?? r.city)) line(squash(r.name), `sheet ${squash(r.city)}`, `OSM ${city}`, `${mi(m.fromCity)} from ${squash(r.city)}`);
 }
 
-console.log("\nPossible duplicates:");
+say("\nPossible duplicates:");
 let dup = 0;
 for (const [i, a] of sheet.entries()) for (const b of sheet.slice(i + 1)) {
   if (a.region !== b.region) continue;
@@ -108,7 +125,7 @@ const notes = sheet.map((r) => {
   const n = readNote(r.note), f = fixes[r.name] ?? {};
   return { r, n: { ...n, usOpenYears: f.usOpenYears ?? n.usOpenYears, pgaTourSite: f.pgaTourSite ?? n.pgaTourSite, collegeHome: f.collegeHome === undefined ? n.collegeHome : f.collegeHome, closed: f.closed ?? n.closed } };
 });
-const list = (label: string, items: string[]) => { console.log(`${label}: ${items.length}`); for (const i of items) line(i); console.log(); };
+const list = (label: string, items: string[]) => { say(`${label}: ${items.length}`); for (const i of items) line(i); say(); };
 const ranks = (l: string) => notes.flatMap(({ r, n }) => n.ranks.filter((x) => x.list === l).map((x) => ({ r, rank: x.rank }))).sort((a, b) => a.rank - b.rank).map((x) => `#${x.rank} ${squash(x.r.name)}`);
 list("Top 100 Public", ranks("public"));
 list("Top 100 overall", ranks("overall"));
@@ -136,7 +153,7 @@ function position(row: SheetRow): Position | null {
     if (own && !(own.lat >= south && own.lat <= north && own.lng >= west && own.lng <= east)) {
       return { ...own, source: "my_maps", note: "your pin, which is outside OpenStreetMap's outline" };
     }
-    return { lat: Number(place.lat), lng: Number(place.lon), source: "osm", note: place.name };
+    return { lat: Number(place.lat), lng: Number(place.lon), source: "osm", note: place.name, place };
   }
   return own && { ...own, source: "my_maps", note: "your pin" };
 }
@@ -145,7 +162,7 @@ title("Where each pin comes from");
 for (const [source, label] of [["osm", "OpenStreetMap"], ["my_maps", "My Maps pins"], ["manual", "Pasted from Google Maps"]]) line(`${label}: ${[...positions.values()].filter((p) => p?.source === source).length}`);
 for (const [r, p] of positions) if (p && (p.source !== "osm" || p.note.startsWith("same clubhouse"))) line(squash(r.name), p.note);
 const missing = sheet.filter((r) => !positions.get(r));
-console.log(`\nStill no position: ${missing.length}`);
+say(`\nStill no position: ${missing.length}`);
 for (const r of missing) line(squash(r.name), `${squash(r.city)} ${r.region}`);
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 writeFileSync(`${DIR}/check-map.kml`, `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Position check</name>\n${[...positions].flatMap(([r, p]) => (p ? [`<Placemark><name>${esc(fixes[r.name]?.name ?? squash(r.name))}</name><description>${esc(`${p.source}: ${p.note}`)}</description><Point><coordinates>${p.lng},${p.lat},0</coordinates></Point></Placemark>`] : [])).join("\n")}\n</Document></kml>\n`);
@@ -154,14 +171,14 @@ title("OpenStreetMap matches");
 const LEVELS = { sure: "Sure", club: "Right club, but this layout isn't labeled separately (uses the club's position)", check: "Please check", none: "No match" };
 for (const [level, label] of Object.entries(LEVELS)) {
   const rows = pairs.filter((p) => matches.get(p.row)!.level === level);
-  console.log(`${label}: ${rows.length}`);
+  say(`${label}: ${rows.length}`);
   for (const { row, pin } of rows) {
     const m = matches.get(row)!;
     const from = pin?.lat != null ? `${mi(m.fromPin)} from your pin` : m.fromCity !== null ? `${mi(m.fromCity)} from ${squash(row.city)} center` : "no reference point";
     if (m.place) line(squash(row.name), m.place.name, osmRef(m.place), from, ...(m.why ? [m.why] : []));
     else line(squash(row.name), `${squash(row.city)} ${row.region}`, m.why, pin?.lat != null ? "your pin has coordinates, so that is used" : "NO POSITION");
   }
-  console.log();
+  say();
 }
 
 // ---- Counts
@@ -177,4 +194,33 @@ for (const [r, n] of Object.entries(REGIONS)) check(r, byRegion.get(r) ?? 0, n);
 check("US states", [...byRegion.keys()].filter((r) => STATES[r]).length, 26);
 check("Other countries", [...byRegion.keys()].filter((r) => !STATES[r]).length, 1);
 line("All: " + [...byRegion].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(", "));
-console.log(`\n${wrong ? `${wrong} counts differ` : "All counts match"}. OpenStreetMap requests this run: ${osm.asked}.`);
+say(`\n${wrong ? `${wrong} counts differ` : "All counts match"}. OpenStreetMap requests this run: ${osm.asked}.`);
+
+if (importing) {
+  const problems = [...(wrong ? [`${wrong} counts differ from the expected ones`] : []), ...(missing.length ? [`${missing.length} courses have no position`] : [])];
+  if (problems.length) { console.error(`Not importing: ${problems.join("; ")}. Run npm run golf:report.`); process.exit(1); }
+  const rows = new Map(notes.map(({ r, n }): [string, CourseRow] => {
+    const fix = fixes[r.name] ?? {}, p = positions.get(r)!, region = fix.region ?? squash(r.region);
+    const [south, north, west, east] = p.place?.boundingbox.map(Number) ?? [];
+    return [r.name, {
+      name: fix.name ?? squash(r.name), former_names: fix.formerNames ?? [],
+      city: fix.city ?? squash(r.city), region, country: fix.country ?? (STATES[region] ? "US" : region),
+      lat: p.lat, lng: p.lng, location_source: p.source,
+      osm_type: p.place?.osm_type ?? null, osm_id: p.place?.osm_id ?? null, bbox: p.place ? [west, south, east, north] : null,
+      played_year: fix.year ?? r.year, played_month: fix.month ?? null, played_day: fix.day ?? null,
+      closed: n.closed, us_open_years: n.usOpenYears, pga_tour_site: n.pgaTourSite, college_home: n.collegeHome,
+      private_note: n.other.join("; ") || null,
+    }];
+  }));
+  const db = new Client({ connectionString: pgConnectionString(url) });
+  await db.connect();
+  try {
+    const done = await importCourses(db, rows);
+    console.log(`${branch}: ${done.added} added, ${done.updated.length} updated, ${done.unchanged} unchanged`);
+    for (const u of done.updated) console.log(`- updated ${u}`);
+    for (const k of done.kept) console.log(`- kept your edit in admin: ${k}`);
+    for (const d of done.deleted) console.log(`- deleted in admin, left out: ${d}`);
+  } finally {
+    await db.end();
+  }
+}
