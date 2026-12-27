@@ -75,6 +75,23 @@
 	--color-heat-4: var(--role-accent);
 	--color-heat-5: color-mix(in oklab, var(--role-accent) 58%, var(--role-text));
 
+	/* golf: the map */
+	--color-map-water: color-mix(in oklab, var(--role-text) 14%, white);
+	--color-map-land: color-mix(
+		in oklab,
+		var(--role-text) 4%,
+		var(--color-paper)
+	); /* countries not played */
+	/* golf: played states, few to many; unplayed ones are paper */
+	--color-state-1: oklch(from var(--role-second) 0.88 0.055 calc(h - 7)); /* 1-4 courses */
+	--color-state-2: oklch(from var(--role-second) 0.8 0.072 calc(h - 4)); /* 5-9 */
+	--color-state-3: oklch(from var(--role-second) 0.7 0.082 calc(h - 2)); /* 10-99 */
+	--color-state-4: oklch(from var(--role-second) 0.6 0.079 calc(h - 1)); /* 100 or more */
+	/* golf: the hole drawing, and highlights that borrow from it */
+	--color-rough: oklch(from var(--role-second) 0.91 0.047 calc(h - 15));
+	--color-fairway: oklch(from var(--role-second) 0.84 0.064 calc(h - 7));
+	--color-bunker: var(--role-page); /* also a state's hover fill */
+
 	/* Shadows and the album / artist popups. Neutral on purpose: a popup is
 	   tinted by its album cover, not by the palette. */
 	--color-shade: #18201a;

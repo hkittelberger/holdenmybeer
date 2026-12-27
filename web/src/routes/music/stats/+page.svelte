@@ -205,7 +205,11 @@
 					Click a bar to switch year
 				</span>
 			</div>
-			<BarChart data={data.perYear} selected={data.allTime ? null : data.year} onselect={setYear} />
+			<BarChart
+				data={data.perYear.map((y) => ({ year: y.year, value: y.minutes }))}
+				selected={data.allTime ? null : data.year}
+				onselect={setYear}
+			/>
 		</div>
 
 		<!-- artist / album boards -->
@@ -214,6 +218,7 @@
 				title="By artist — {periodLabel}"
 				items={artistItems}
 				visual="monogram"
+				noun="artists"
 				showBar
 				valueSuffix="min"
 				onselect={(it) => (openArtist = it.key)}
@@ -222,6 +227,7 @@
 			<RankBoard
 				title="By album — {periodLabel}"
 				items={albumItems}
+				noun="albums"
 				visual="cover"
 				valueSuffix="min"
 				onselect={(it) => (openAlbum = it.key)}
@@ -234,6 +240,7 @@
 			<RankBoard
 				title={data.allTime ? 'Top songs, all time' : `Top songs of ${data.year}`}
 				items={songItems}
+				noun="songs"
 				visual="cover"
 				valueSuffix={songMetric}
 			>

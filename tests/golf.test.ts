@@ -104,6 +104,20 @@ describe("architects", () => {
   });
 });
 
+test("page numbers: first, last and current, with one-page gaps filled in", async () => {
+  const pages: string = "../web/src/lib/design/pageList.ts";
+  const { pageList } = await import(pages);
+  const show = (page: number, count: number, phone: boolean) => pageList(page, count, phone).map((p: number | null) => (p === null ? "…" : p + 1)).join(" ");
+  assert.equal(show(0, 3, false), "1 2 3");
+  assert.equal(show(0, 21, false), "1 2 3 … 21");
+  assert.equal(show(3, 21, false), "1 2 3 4 5 … 21");
+  assert.equal(show(10, 21, false), "1 … 10 11 12 … 21");
+  assert.equal(show(20, 21, false), "1 … 20 21");
+  assert.equal(show(0, 21, true), "1 2 … 21");
+  assert.equal(show(2, 21, true), "1 2 3 … 21");
+  assert.equal(show(10, 21, true), "1 … 11 … 21");
+});
+
 test("the database refuses impossible dates, ranks and positions", async () => {
   await importCourses(db, new Map([["a", course()], ["b", course({ name: "B" })]]));
   const set = (sql: string) => db.query(`update golf_courses set ${sql} where slug = 'b'`);

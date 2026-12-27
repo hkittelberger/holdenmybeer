@@ -9,6 +9,7 @@
 	import { packageArtist } from '$lib/design/package';
 	import Sleeve from '$lib/design/Sleeve.svelte';
 	import StackedSleeve from '$lib/design/StackedSleeve.svelte';
+	import Pager from '$lib/design/Pager.svelte';
 	import RangeSlider from '$lib/design/RangeSlider.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
@@ -418,34 +419,7 @@
 						{/if}
 					</div>
 
-					{#if pageCount > 1}
-						<div class="flex items-center gap-1.5">
-							<button
-								onclick={() => (pageNum = Math.max(0, pageNum - 1))}
-								disabled={pageNum === 0}
-								class="grid size-8 place-items-center rounded-sm border border-border-strong transition-colors duration-150 hover:border-copper hover:text-copper disabled:border-border-disabled disabled:text-border-strong disabled:hover:border-border-disabled disabled:hover:text-border-strong"
-								aria-label="Previous page">←</button
-							>
-							{#each Array(pageCount) as _, p (p)}
-								<button
-									onclick={() => (pageNum = p)}
-									aria-current={p === pageNum ? 'page' : undefined}
-									class="grid size-8 place-items-center rounded-sm border transition-colors duration-150 {p ===
-									pageNum
-										? 'border-copper bg-copper text-copper-text'
-										: 'border-border-strong hover:border-copper hover:text-copper'}"
-								>
-									{p + 1}
-								</button>
-							{/each}
-							<button
-								onclick={() => (pageNum = Math.min(pageCount - 1, pageNum + 1))}
-								disabled={pageNum === pageCount - 1}
-								class="grid size-8 place-items-center rounded-sm border border-border-strong transition-colors duration-150 hover:border-copper hover:text-copper disabled:border-border-disabled disabled:text-border-strong disabled:hover:border-border-disabled disabled:hover:text-border-strong"
-								aria-label="Next page">→</button
-							>
-						</div>
-					{/if}
+					<Pager bind:page={pageNum} count={pageCount} phone={mobile} />
 				</div>
 			</div>
 		{/if}
