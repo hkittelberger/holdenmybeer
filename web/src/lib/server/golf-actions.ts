@@ -26,14 +26,14 @@ export async function golfAction<T extends object>(
 	}
 }
 
-const parse = (form: FormData, key: string): unknown => {
+export const jsonFrom = (form: FormData, key: string): unknown => {
 	try {
 		return JSON.parse(String(form.get(key) ?? 'null'));
 	} catch {
 		return null;
 	}
 };
-export const courseFrom = (form: FormData): CourseFields => readCourse(parse(form, 'course'));
+export const courseFrom = (form: FormData): CourseFields => readCourse(jsonFrom(form, 'course'));
 /** A chosen photo; null when there is none. */
 export function photoFrom(form: FormData): File | null {
 	const file = form.get('photo');
@@ -42,6 +42,6 @@ export function photoFrom(form: FormData): File | null {
 	return file;
 }
 export function idsFrom(form: FormData, key: string): number[] {
-	const list = parse(form, key);
+	const list = jsonFrom(form, key);
 	return Array.isArray(list) ? list.filter((x) => Number.isInteger(x)) : [];
 }

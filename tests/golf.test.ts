@@ -33,7 +33,7 @@ before(async () => {
   for (const file of ["018_golf", "019_golf_admin"]) await db.query(readFileSync(`migrations/${file}.sql`, "utf8"));
 });
 after(() => db.end());
-beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache restart identity cascade"));
+beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache, golf_ranking_editions restart identity cascade"));
 
 describe("import", () => {
   test("running it twice changes nothing", async () => {
@@ -399,5 +399,138 @@ describe("photos", () => {
     await fails();
     assert.deepEqual([files.size, (await keys(id)).aerial], [0, null]);
     await assert.rejects(photos.refreshAerial(pool, bucket, 999), web.CourseGone);
+  });
+});
+
+describe("rankings", () => {
+  let r: any, web: any, courses: any, pool: pg.Pool;
+  before(async () => {
+    const files = ["../web/src/lib/golf/rankings.ts", "../web/src/lib/server/golf-rankings.ts", "../web/src/lib/server/golf-courses.ts"];
+    [r, web, courses] = await Promise.all(files.map((f) => import(f)));
+    pool = new pg.Pool({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
+  });
+  after(() => pool.end());
+
+  const lines = (over: Record<number, string> = {}) => Array.from({ length: 100 }, (_, i) => over[i + 1] ?? `${i + 1}. Links Number ${i + 1}, Town, TX`);
+  const ranked = (over: Record<number, string> = {}) => r.readList(lines(over).join("\n")).ranked;
+  const mine = (id: number, name: string, city: string, region: string, formerNames: string[] = []) => ({ id, name, formerNames, city, region, country: "US" });
+  const edition = (name: string, over: Record<number, string> = {}, matches: number[][] = [], list = "public") => web.readEdition({ list, edition: name, ranked: ranked(over), matches });
+  const add = (name: string, city: string, region: string) => courses.addCourse(pool, {
+    name, formerNames: [], city, region, country: "US", position: { lat: 43, lng: -88, source: "manual", osmType: null, osmId: null, bbox: null },
+    played: { year: 2022, month: null, day: null }, architects: [], usOpenYears: [], pgaTourSite: false, collegeHome: null, closed: false, aerialHidden: false, privateNote: "",
+  }, [1, 2, 3]);
+
+  test("reads one course a line, with or without a city", () => {
+    const got = r.readList("1. Erin Hills, WI\n 2)  Sand Valley: The Lido, Nekoosa, Wis.\r\n\n3. Trails, North, Bandon, Oregon\n#4. 18 Mile Creek, Hamburg, N.Y.");
+    assert.deepEqual(got.ranked, [
+      { rank: 1, name: "Erin Hills", city: "", region: "WI" }, { rank: 2, name: "Sand Valley: The Lido", city: "Nekoosa", region: "WI" },
+      { rank: 3, name: "Trails, North", city: "Bandon", region: "OR" }, { rank: 4, name: "18 Mile Creek", city: "Hamburg", region: "NY" },
+    ]);
+    assert.equal(got.missing.length, 96);
+  });
+
+  test("reads text copied from Golf Digest's page and ignores the rest", () => {
+    const page = `America's 100 Greatest Public Courses\nBy Golf Digest editors, 2025\n${lines().map((_, i) => `
+${i + 1}. (${i ? i + 3 : "NR"}) Course ${i + 1}: Lake
+Private
+Photo by Someone, Getty Images
+Dunes, ${i % 2 ? "OR" : "Wisconsin"}
+4.8
+${i + 2} Panelists
+The 7.5-mile walk was voted No. 1. in 1999, and players in Bandon, OR
+Explore our complete review`).join("\n")}`;
+    const got = r.readList(page);
+    assert.deepEqual([got.missing, got.repeated, got.placeless], [[], [], []]);
+    assert.deepEqual([got.ranked[0], got.ranked[99]], [{ rank: 1, name: "Course 1: Lake", city: "Dunes", region: "WI" }, { rank: 100, name: "Course 100: Lake", city: "Dunes", region: "OR" }]);
+    assert.deepEqual(r.readList("10.\nErin Hills\nHartford, WI").ranked, [{ rank: 10, name: "Erin Hills", city: "Hartford", region: "WI" }]);
+  });
+
+  test("points out what is missing, repeated or without a state", () => {
+    const got = r.readList(lines({ 7: "Links Number 7, TX", 20: "19. Again, TX", 50: "50. Nowhere", 100: "101. Too many, TX" }).join("\n"));
+    assert.deepEqual([got.missing, got.repeated, got.placeless], [[7, 20, 100], [19], [50]]);
+  });
+
+  test("finds my courses, asks when unsure, and never confuses neighbors", () => {
+    const list = r.readList([
+      "1. Arcadia Bluffs G.C. (South), Arcadia, MI", "2. Arcadia Bluffs Golf Club: Bluffs Course, Arcadia, MI", "3. Big Cedar Lodge: Ozarks National, Hollister, MO",
+      "4. The Loop Black Course at Forest Dunes, Roscommon, MI", "5. Forest Dunes Golf Club, Roscommon, MI", "6. The Country Club: The Main Course, Brookline, MA",
+      "7. Yale Golf Course, New Haven, FL", "8. Dallas National Golf Club, Dallas, TX", "9. Doral: Gold, Miami, FL", "10. Raven, Huntsville, TX",
+    ].join("\n")).ranked;
+    const got = r.matchList(list, [
+      mine(1, "Arcadia Bluffs Golf Club (Bluffs)", "Arcadia", "MI"), mine(2, "Arcadia Bluffs Golf Club (South)", "Arcadia", "MI"), mine(3, "Ozarks National Golf Course", "Hollister", "MO"),
+      mine(4, "Forest Dunes Golf Club", "Roscommon", "MI"), mine(5, "The Country Club", "Brookline", "MA"), mine(6, "Yale Golf Course", "New Haven", "CT"),
+      mine(7, "The Golf Club of Dallas", "Dallas", "TX"), mine(8, "Trump Doral (Silver)", "Miami", "FL"), mine(9, "Bearkat Course", "Huntsville", "TX", ["The Raven Golf Club"]),
+    ]);
+    assert.deepEqual([...got].map(([rank, m]: any) => [rank, m.sure, m.maybe]), [
+      [1, 2, []], [2, 1, []], [3, 3, []], [4, null, []], [5, 4, []], [6, null, [5]], [7, null, []], [8, null, []], [9, null, []], [10, 9, []],
+    ]);
+    // two ranks for one course: ask about both
+    const twice = r.matchList(r.readList("1. Yale, CT\n2. The Course at Yale, CT").ranked, [mine(6, "Yale Golf Course", "New Haven", "CT")]);
+    assert.deepEqual([...twice.values()], [{ sure: null, maybe: [6] }, { sure: null, maybe: [6] }]);
+  });
+
+  test("editions: names, order and the reminder", () => {
+    assert.deepEqual(["2025-26", "2099-00", "2027", "2025-27", "25-26", ""].map(r.startYear), [2025, 2099, 2027, null, null, null]);
+    assert.equal(r.nextEdition(2025), "2027-28");
+    const newest = [{ list: "public", edition: "2025-26", startYear: 2025 }, { list: "overall", edition: "2026-27", startYear: 2026 }];
+    assert.deepEqual(r.maybeReplaced(newest, 2026), []);
+    assert.deepEqual(r.maybeReplaced(newest, 2027), ["The 2025-26 public list may have been replaced. Check Golf Digest."]);
+  });
+
+  test("saves only a whole list, once, and remembers the answers", async () => {
+    const { id } = await add("The Country Club", "Brookline", "MA");
+    const list = { 6: "6. The Country Club: The Main Course, Brookline, MA" };
+    const short = { list: "public", edition: "2023-24", ranked: ranked().slice(1), matches: [] };
+    assert.throws(() => web.readEdition(short), /ranks 1 to 100/);
+    assert.throws(() => edition("2023-24", {}, [[1, id], [2, id]]), /two ranks/);
+    await assert.rejects(web.saveEdition(pool, edition("2023-24", list, [[6, 999]])), /has been deleted/);
+    assert.deepEqual(await web.loadEditions(pool), []);
+    const old = await web.saveEdition(pool, edition("2023-24", list, [[6, id]]));
+    await assert.rejects(web.saveEdition(pool, edition("2023-24")), /here already/);
+    const now = await web.saveEdition(pool, edition("2025-26", list));
+    assert.deepEqual((await web.loadEditions(pool)).map((e: any) => [e.edition, e.played, e.newest]), [["2025-26", 0, true], ["2023-24", 1, false]]);
+
+    const [again] = r.matchList(ranked(list).slice(5, 6), await courses.loadCourses(pool), new Map(await web.loadKnown(pool))).values();
+    assert.equal(again.sure, id);
+    await web.updateMatches(pool, now.id, [[6, id]]);
+    assert.equal((await web.loadEntries(pool, now.id))[5].courseId, id);
+    await web.updateMatches(pool, now.id, [[9, id]]);
+    assert.deepEqual((await web.loadEntries(pool, now.id)).filter((e: any) => e.courseId).map((e: any) => e.rank), [9]);
+
+    // deleting a course or an edition leaves the rest
+    await courses.deleteCourse(pool, id);
+    assert.deepEqual((await web.loadEditions(pool)).map((e: any) => e.played), [0, 0]);
+    await web.deleteEdition(pool, old.id);
+    assert.equal((await db.query("select 1 from golf_ranking_entries")).rowCount, 100);
+  });
+
+  test("a course added later takes its rank, unless it is only a guess", async () => {
+    await web.saveEdition(pool, edition("2025-26", { 1: "1. Pebble Beach Golf Links, Pebble Beach, CA", 2: "2. The Loop at Dunes, Roscommon, MI" }));
+    await web.saveEdition(pool, edition("2023-24", { 4: "4. Pebble Beach Golf Links, Pebble Beach, CA" }));
+    const pebble = await add("Pebble Beach Golf Links", "Pebble Beach", "CA");
+    assert.deepEqual(pebble.ranks, [{ list: "public", edition: "2025-26", rank: 1 }]);
+    assert.deepEqual((await add("Dunes Golf Club", "Roscommon", "MI")).ranks, []);
+    assert.deepEqual((await web.loadEditions(pool)).map((e: any) => e.played), [1, 1]);
+  });
+
+  test("positions: once a course, kept for the next edition, and it can stop and carry on", async () => {
+    const id = (await add("Links Number 3", "Town", "TX")).id;
+    await web.saveEdition(pool, edition("2025-26", {}, [[3, id]]));
+    await web.saveEdition(pool, edition("2025-26", { 100: "100. Pine Valley, Pine Valley, NJ" }, [[3, id]], "overall"));
+    const wanted = await web.loadWanted(pool);
+    assert.equal(wanted.length, 100); // 99 public ones, shared with the other list, and Pine Valley
+    const hit = (name: string, region: string, lat: number, city = "Town") => ({ name, region, city, country: "US", lat, lng: -90 });
+    const asked: string[] = [];
+    const search = async (text: string, city: string) => { asked.push(`${text}|${city}`); return asked.length === 1 ? [hit("Links Number 1", "OK", 1), hit("Links Number 1", "TX", 2, "Elsewhere"), hit("Links Number 1", "TX", 3)] : [hit("Other", "TX", 4)]; };
+    assert.deepEqual(await web.findNextPlace(pool, search), { name: "Links Number 1", found: "Links Number 1", left: 99 });
+    assert.deepEqual(await web.findNextPlace(pool, search), { name: "Links Number 2", found: null, left: 98 });
+    await assert.rejects(web.findNextPlace(pool, async () => { throw new Error("down"); }), /down/);
+    assert.deepEqual(asked, ["Links Number 1|Town Texas", "Links Number 2|Town Texas"]);
+    const after = await web.loadWanted(pool);
+    assert.deepEqual(after.slice(0, 3).map((w: any) => [w.rank, w.lat, w.checked]), [[1, 3, true], [2, null, true], [4, null, false]]);
+    await web.setPlace(pool, after[1].key, { lat: 31, lng: -91 });
+    await assert.rejects(web.setPlace(pool, "nothing|TX", { lat: 31, lng: -91 }), /isn’t on a list/);
+    await web.saveEdition(pool, edition("2027-28"));
+    assert.deepEqual((await web.loadWanted(pool)).slice(0, 3).map((w: any) => [w.rank, w.lat]), [[1, 3], [2, 31], [3, null]]);
   });
 });

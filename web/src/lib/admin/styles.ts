@@ -10,3 +10,5 @@ export const label = 'u-caps mb-1.5 block font-mono text-[9px] tracking-[0.14em]
 export const formLabel =
 	'u-caps mb-1.5 flex justify-between gap-3 font-mono text-[11px] leading-[14px] tracking-[0.12em] text-ink-faint';
 export const pendingNote = 'u-caps font-mono text-[10px] tracking-[0.1em] text-copper';
+/** the golf pages' panels */
+export const card = 'mat rounded-card border border-border bg-raised p-5 max-[780px]:p-4';

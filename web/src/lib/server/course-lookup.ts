@@ -115,11 +115,19 @@ function ask(base: string, query: string): Promise<Place[]> {
 	return run;
 }
 
-/** Golf courses matching a name, best first. `city` can also be a state. An empty list means none found. */
+/**
+ * Golf courses matching a name, best first. `city` can also be a state. An empty
+ * list means none found. `enough` decides when to stop trying simpler searches;
+ * without it, when a result has the name's words.
+ */
 export async function searchCourses(
 	db: Pool | PoolClient,
 	text: string,
-	{ city = '', url = '' }: { city?: string; url?: string } = {}
+	{
+		city = '',
+		url = '',
+		enough
+	}: { city?: string; url?: string; enough?: (hits: CourseHit[]) => boolean } = {}
 ): Promise<CourseHit[]> {
 	if (url === 'off') throw new CourseLookupError('The course search is switched off.');
 	if (squash(text).length < 2) return [];
@@ -146,7 +154,7 @@ export async function searchCourses(
 		}
 		for (const h of hits) found.set(`${h.osmType}/${h.osmId}`, h);
 		// A result under another name may be a neighbor, so keep looking.
-		if (hits.some(named)) break;
+		if (enough ? enough(hits) : hits.some(named)) break;
 	}
 	return [...found.values()].sort((a, b) => Number(named(b)) - Number(named(a)));
 }

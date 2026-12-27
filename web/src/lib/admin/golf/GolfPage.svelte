@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
 	import Seo from '$lib/components/Seo.svelte';
-	import { solid } from '$lib/admin/styles';
+	import { card, solid } from '$lib/admin/styles';
 	import GolfNav from './GolfNav.svelte';
 
 	let {
@@ -11,6 +11,8 @@
 		crumb,
 		current = '',
 		add = false,
+		bare = false,
+		above,
 		children
 	}: {
 		title: string;
@@ -21,6 +23,10 @@
 		current?: string;
 		/** show the "Add a course" button */
 		add?: boolean;
+		/** the page draws its own cards */
+		bare?: boolean;
+		/** over the title: the way back */
+		above?: Snippet;
 		children: Snippet;
 	} = $props();
 </script>
@@ -44,6 +50,7 @@
 			: 'mt-[30px] max-[780px]:mt-0'}"
 	>
 		<div>
+			{#if above}<div class="mb-2 text-[14px]">{@render above()}</div>{/if}
 			<h1
 				class="u-caps font-display text-[26px] leading-[30px] font-bold"
 				style="font-variation-settings:'wdth' 116"
@@ -62,7 +69,9 @@
 			>
 		{/if}
 	</div>
-	<div class="mat mt-4 rounded-card border border-border bg-raised p-5 max-[780px]:p-4">
+	{#if bare}
 		{@render children()}
-	</div>
+	{:else}
+		<div class="{card} mt-4">{@render children()}</div>
+	{/if}
 </div>

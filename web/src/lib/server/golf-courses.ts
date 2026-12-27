@@ -12,9 +12,10 @@ import {
 	type Pictures,
 	type Position
 } from '../golf/course.ts';
+import { linkNewCourse, type RankFound } from './golf-rankings.ts';
+import { CourseError, transaction } from './golf-save.ts';
 
-/** A save that can't be carried out; the message is for the curator. */
-export class CourseError extends Error {}
+export { CourseError };
 
 /** It looks like a course that is already there, and nobody said it isn't. */
 export class CourseLooksAdded extends CourseError {
@@ -209,22 +210,6 @@ const dropUnusedArchitects = (db: PoolClient) =>
 		 (select 1 from golf_course_architects ca where ca.architect_id = a.id)`
 	);
 
-/** All of it, or none. */
-async function transaction<T>(pool: Pool, work: (db: PoolClient) => Promise<T>): Promise<T> {
-	const client = await pool.connect();
-	try {
-		await client.query('begin');
-		const out = await work(client);
-		await client.query('commit');
-		return out;
-	} catch (e) {
-		await client.query('rollback');
-		throw e;
-	} finally {
-		client.release();
-	}
-}
-
 const COLUMNS =
 	'name former_names city region country lat lng location_source osm_type osm_id bbox played_year played_month played_day closed us_open_years pga_tour_site college_home aerial_hidden private_note'.split(
 		' '
@@ -266,7 +251,7 @@ export function addCourse(
 	course: CourseFields,
 	different: number[] = [],
 	photo: string | null = null
-): Promise<{ id: number; count: number }> {
+): Promise<{ id: number; count: number; ranks: RankFound[] }> {
 	return transaction(pool, async (db) => {
 		await db.query(`lock table golf_courses in share row exclusive mode`);
 		const rows = await loadCourses(db);
@@ -283,7 +268,8 @@ export function addCourse(
 			[slug, photo, ...values(course)]
 		);
 		await credit(db, made.rows[0].id, course.architects);
-		return { id: made.rows[0].id, count: rows.length + 1 };
+		const { id } = made.rows[0];
+		return { id, count: rows.length + 1, ranks: await linkNewCourse(db, { id, ...course }) };
 	});
 }
 

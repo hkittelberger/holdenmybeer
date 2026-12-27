@@ -9,7 +9,7 @@
 		{ label: 'Top 10' },
 		{ label: 'Milestones' },
 		{ label: 'Wishlist' },
-		{ label: 'Rankings' }
+		{ label: 'Rankings', href: '/admin/golf/rankings' }
 	];
 	const box =
 		'flex min-h-[34px] items-center justify-center border-l border-border-strong px-[15px] font-mono text-[12px] tracking-[0.03em] whitespace-nowrap first:border-l-0 max-[780px]:min-h-11 max-[780px]:flex-auto max-[780px]:px-1 max-[780px]:font-sans max-[780px]:text-[13px] max-[780px]:tracking-normal';

@@ -8,7 +8,9 @@
 	import { outline, solid } from '$lib/admin/styles';
 	import type { CourseFields } from '$lib/golf/course';
 	import { placeName } from '$lib/golf/places';
+	import { LISTS } from '$lib/golf/rankings';
 	import type { CourseHit } from '$lib/golf/types';
+	import type { RankFound } from '$lib/server/golf-rankings';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,7 +21,7 @@
 	/** not in the search, so its position is pasted */
 	let byHand = $state(false);
 	let form = $state<CourseForm>();
-	let added = $state<{ id: number; name: string; count: number }>();
+	let added = $state<{ id: number; name: string; count: number; ranks: RankFound[] }>();
 
 	/** what became of the new course's aerial view */
 	let aerial = $state('');
@@ -90,6 +92,11 @@
 				<a href="/admin/golf/{added.id}" class="text-copper underline underline-offset-3">Open it</a
 				>
 			</p>
+			{#each added.ranks as r (r.list)}
+				<p class="text-[14px] text-ink-muted">
+					It’s #{r.rank} on {LISTS[r.list].title}, {r.edition}.
+				</p>
+			{/each}
 			{#if aerial}<p class="text-[13px] text-ink-muted">{aerial}</p>{/if}
 		</div>
 	{/if}
