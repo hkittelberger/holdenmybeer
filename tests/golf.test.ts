@@ -1,4 +1,4 @@
-/** Migration 018, the golf import and the course lookup, on the local Docker Postgres. */
+/** Migrations 018 and 019, the golf import, the course lookup and saving in admin, on the local Docker Postgres. */
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,7 +30,7 @@ before(async () => {
   await admin.end();
   db = new pg.Client({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
   await db.connect();
-  await db.query(readFileSync("migrations/018_golf.sql", "utf8"));
+  for (const file of ["018_golf", "019_golf_admin"]) await db.query(readFileSync(`migrations/${file}.sql`, "utf8"));
 });
 after(() => db.end());
 beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache restart identity cascade"));
@@ -194,4 +194,99 @@ test("after logging in, only admin pages on this site", async () => {
   const safeNext = new Function("LOGIN", `${body}; return safeNext;`)("/music/admin");
   for (const ok of ["/admin", "/admin/golf/12?x=1", "/music/admin/edit?album=abc"]) assert.equal(safeNext(ok), ok);
   for (const bad of [null, "", "/", "/music", "/administrator", "https://evil.com/admin", "//evil.com/admin", "/\\evil.com/admin", "/admin/../music", "/admin/..//evil.com", "/music/admin", "javascript:alert(1)"]) assert.equal(safeNext(bad), "/admin", String(bad));
+});
+
+describe("admin", () => {
+  let web: any, rules: any, pool: pg.Pool;
+  before(async () => {
+    const files = ["../web/src/lib/server/golf-courses.ts", "../web/src/lib/golf/course.ts"];
+    [web, rules] = await Promise.all(files.map((f) => import(f)));
+    pool = new pg.Pool({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
+  });
+  after(() => pool.end());
+
+  const NOW = new Date("2026-12-27T12:00:00Z");
+  const sent = (over = {}) => ({
+    name: " Yale  Golf Course ", formerNames: [], city: "New Haven", region: "CT", country: "US",
+    position: { lat: 41.32, lng: -72.98, source: "osm", osmType: "way", osmId: 5, bbox: [-73, 41.3, -72.9, 41.4] },
+    played: { year: 2022, month: 6, day: 30 }, architects: ["Seth Raynor", "C.B. Macdonald", "seth raynor"],
+    usOpenYears: [2005, 1999], pgaTourSite: false, collegeHome: "Yale", closed: false, privateNote: " with Sam ", ...over,
+  });
+  const read = (over = {}) => web.readCourse(sent(over), NOW);
+
+  test("add, open, edit and delete", async () => {
+    const { id, count } = await web.addCourse(pool, read());
+    assert.equal(count, 1);
+    const saved = await web.loadCourse(pool, id);
+    assert.deepEqual(saved, read());
+    assert.deepEqual([saved.name, saved.architects, saved.usOpenYears, saved.privateNote], ["Yale Golf Course", ["Seth Raynor", "C.B. Macdonald"], [1999, 2005], "with Sam"]);
+
+    await web.updateCourse(pool, id, read({ name: "The Course at Yale", formerNames: ["Yale Golf Course"], architects: ["cb macdonald"], played: { year: 2022, month: null, day: null }, position: { lat: 41.3, lng: -73, source: "manual" } }));
+    const [row] = await all();
+    assert.deepEqual([row.slug, row.name, row.played_month, row.location_source, row.osm_id, row.bbox], ["yale-golf-course", "The Course at Yale", null, "manual", null, null]);
+    // the spelling already there is used, and a name nobody needs any more goes
+    assert.deepEqual((await db.query("select name from golf_architects")).rows, [{ name: "C.B. Macdonald" }]);
+
+    await db.query("insert into golf_milestones values (1, $1)", [id]);
+    await web.deleteCourse(pool, id);
+    for (const t of ["courses", "architects", "course_architects", "milestones"]) assert.equal((await db.query(`select 1 from golf_${t}`)).rowCount, 0, t);
+    await assert.rejects(web.updateCourse(pool, id, read()), web.CourseGone);
+  });
+
+  test("asks about a look-alike, and saving twice does not add it twice", async () => {
+    const first = await web.addCourse(pool, read());
+    await assert.rejects(web.addCourse(pool, read()), web.CourseLooksAdded);
+    const nearby = read({ name: "Another Course", position: { lat: 41.33, lng: -72.98, source: "manual" } });
+    await assert.rejects(web.addCourse(pool, nearby), web.CourseLooksAdded);
+    assert.equal((await web.addCourse(pool, nearby, [first.id])).count, 2);
+    const both = await Promise.allSettled([1, 2].map(() => web.addCourse(pool, read({ name: "Far", position: { lat: 30, lng: -95, source: "manual" } }))));
+    assert.deepEqual(both.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+    assert.equal((await all()).length, 3);
+  });
+
+  test("slugs stay free, whatever the name", async () => {
+    for (let i = 0; i < 4; i++) await web.addCourse(pool, read({ position: { lat: 41 + i, lng: -73, source: "manual" }, architects: ["井上 誠一"] }), [1, 2, 3]);
+    await web.addCourse(pool, read({ name: "川奈", city: "", region: "JP", country: "JP", architects: ["上田 治"], position: { lat: 34.9, lng: 139.1, source: "manual" } }));
+    assert.deepEqual((await all()).map((c) => c.slug), ["yale-golf-course", "yale-golf-course-new-haven", "yale-golf-course-new-haven-ct", "yale-golf-course-2", "jp"]);
+    assert.equal((await db.query("select 1 from golf_architects")).rowCount, 2);
+  });
+
+  test("refuses what it can't save, and says what is missing", () => {
+    const refuses = (over: object, message: RegExp) => assert.throws(() => read(over), (e: Error) => e instanceof web.CourseError && message.test(e.message), JSON.stringify(over));
+    refuses({ name: " " }, /name/);
+    refuses({ region: "XX" }, /state or country/);
+    refuses({ position: null }, /coordinates/);
+    refuses({ position: { lat: 91, lng: 0, source: "manual" } }, /coordinates/);
+    refuses({ position: { lat: "41", lng: -72 } }, /coordinates/);
+    refuses({ played: null }, /date/);
+    refuses({ played: { year: 2022, month: 2, day: 30 } }, /date/);
+    refuses({ played: { year: 2022, month: null, day: 3 } }, /date/);
+    refuses({ played: { year: 2027, month: null, day: null } }, /future/);
+    refuses({ usOpenYears: null }, /US Open/);
+    refuses({ usOpenYears: ["2005; drop table"] }, /US Open/);
+    refuses({ collegeHome: " " }, /school/);
+    refuses({ privateNote: "x".repeat(1001) }, /note/);
+    refuses({ name: "x".repeat(201) }, /too long/);
+    for (const junk of [null, 5, "x", []]) assert.throws(() => web.readCourse(junk), web.CourseError);
+    // the evening of the 27th in America is the 28th on the server, and the other way round
+    assert.ok(read({ played: { year: 2026, month: 12, day: 28 } }));
+  });
+
+  test("pasted coordinates", () => {
+    const at = (s: string) => { const r = rules.parseCoordinates(s); return "error" in r ? null : [r.lat, r.lng]; };
+    for (const ok of ["43.2449, -88.4018", " (43.2449,-88.4018) ", "43.2449 -88.4018", "43.2449° N, 88.4018° W"]) assert.deepEqual(at(ok), [43.2449, -88.4018], ok);
+    for (const bad of ["", "43.2449", "Erin Hills", "91.123, 10.123", "-88.4018, 43.2449, 5", "10.123, 181.123", "43, -88"]) assert.equal(at(bad), null, bad);
+  });
+
+  test("CA is California or Canada, and names compare without the usual words", async () => {
+    const places: string = "../web/src/lib/golf/places.ts";
+    const { regionKey, fromRegionKey, placeName } = await import(places);
+    for (const r of [{ region: "CA", country: "US" }, { region: "CA", country: "CA" }]) assert.deepEqual(fromRegionKey(regionKey(r)), r);
+    assert.equal(regionKey({ region: "PR", country: "US" }), "PR");
+    assert.equal(regionKey({ region: "", country: "US" }), "");
+    assert.equal(placeName({ city: "Saint-Omer", region: "FR", country: "FR" }), "Saint-Omer, France");
+    assert.equal(rules.nameKey("The Yale Golf Club"), rules.nameKey("Yale Golf Course"));
+    assert.notEqual(rules.nameKey("The Golf Club"), "");
+    assert.equal(rules.whenPlayed({ year: 2026, month: 7 }), "Jul 2026");
+  });
 });

@@ -1,6 +1,7 @@
 <script lang="ts" generics="Hit">
 	import type { Snippet } from 'svelte';
-	import { field, label as labelClass, solid } from './styles';
+	import Spinner from './Spinner.svelte';
+	import { field, formLabel, label as smallLabel, solid } from './styles';
 
 	let {
 		label,
@@ -11,7 +12,9 @@
 		id,
 		onpick,
 		oninput,
-		live = false
+		live = false,
+		otherwise,
+		query = $bindable('')
 	}: {
 		label: string;
 		placeholder: string;
@@ -27,9 +30,11 @@
 		oninput?: () => void;
 		/** search while typing, instead of on Enter or the button */
 		live?: boolean;
+		/** the way on when the right one isn't in the results; `close` puts them away */
+		otherwise?: Snippet<[after: 'results' | 'nothing' | 'failed', close: () => void]>;
+		query?: string;
 	} = $props();
 
-	let query = $state('');
 	let results = $state<Hit[]>([]);
 	/** the search that came back empty */
 	let nothing = $state('');
@@ -63,13 +68,18 @@
 		}
 	}
 
+	function close() {
+		results = [];
+		failed = nothing = '';
+	}
+
 	async function pick(hit: Hit) {
 		busy = true;
 		failed = '';
 		try {
 			await onpick(hit);
 			results = [];
-			query = '';
+			if (live) query = '';
 		} catch (e) {
 			failed = (e as Error).message || 'Lookup failed.';
 		} finally {
@@ -81,7 +91,7 @@
 <!-- not a <form>: this sits inside other forms -->
 <div class="flex items-end gap-2.5">
 	<label class="block min-w-0 flex-1">
-		<span class={labelClass}>{label}</span>
+		<span class={live ? smallLabel : formLabel}>{label}</span>
 		<input
 			type="search"
 			bind:value={query}
@@ -98,16 +108,18 @@
 	{#if !live}
 		<button
 			type="button"
-			class="{solid} min-h-[42px]"
+			class="{solid} inline-flex min-h-[42px] items-center gap-2 {busy
+				? 'cursor-progress bg-copper! text-copper-text! opacity-100!'
+				: ''}"
 			disabled={busy || query.trim().length < 2}
 			onclick={search}
 		>
-			Search
+			{#if busy}<Spinner />Searching{:else}Search{/if}
 		</button>
 	{/if}
 </div>
 
-{#if busy}
+{#if busy && live}
 	<p class="u-caps mt-2 font-mono text-[10px] tracking-[0.1em] text-ink-faint">
 		{working}
 	</p>
@@ -120,15 +132,16 @@
 		<span class="font-mono text-[12px] text-copper">!</span>
 		<p class="text-[13px] text-ink-muted">{failed}</p>
 	</div>
+	{#if otherwise}<div class="mt-3">{@render otherwise('failed', close)}</div>{/if}
 {/if}
 
 {#if nothing}
-	<p
-		role="status"
+	<div
 		class="mt-3.5 rounded-sm border border-dashed border-border-strong px-4 py-4 text-[15px] text-ink"
 	>
-		Nothing found for “{nothing}”.
-	</p>
+		<p role="status">Nothing found for “{nothing}”.</p>
+		{#if otherwise}<div class="mt-3">{@render otherwise('nothing', close)}</div>{/if}
+	</div>
 {/if}
 
 {#if results.length}
@@ -145,4 +158,5 @@
 			</button>
 		{/each}
 	</div>
+	{#if otherwise}<div class="mt-3">{@render otherwise('results', close)}</div>{/if}
 {/if}

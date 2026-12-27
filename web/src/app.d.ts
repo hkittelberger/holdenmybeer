@@ -4,7 +4,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** the course just deleted, for the list to mention once */
+			deleted?: string;
+		}
 		interface Platform {
 			env?: {
 				DATABASE_URL: string;
