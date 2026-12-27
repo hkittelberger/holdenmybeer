@@ -149,3 +149,20 @@ export function readPositions(path: string): Map<string, { lat: number; lng: num
 }
 
 export type Position = { lat: number; lng: number; source: "osm" | "my_maps" | "manual"; note: string; place?: Place };
+
+/**
+ * architects.csv: who designed each course, by the name exactly as the sheet has it.
+ * A row is left out while it has no architects or something in "To do".
+ */
+export function readArchitects(path: string): Map<string, string[]> {
+  if (!existsSync(path)) return new Map();
+  const [head, ...rows] = parseCsv(readFileSync(path, "utf8"));
+  const [course, architects, todo] = ["Course", "Architects", "To do"].map((c) => head.indexOf(c));
+  if (course < 0 || architects < 0 || todo < 0) throw new Error(`${path} needs the columns Course, Architects and To do`);
+  const out = new Map<string, string[]>();
+  for (const r of rows) {
+    const names = [...new Set((r[architects] ?? "").split(";").map(squash).filter(Boolean))];
+    if (names.length && !squash(r[todo] ?? "")) out.set(r[course], names);
+  }
+  return out;
+}

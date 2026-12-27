@@ -10,15 +10,16 @@
  *
  * Reads   courses.csv, my-map.kml, corrections.json (my decisions, keyed by the
  *         course name exactly as the CSV has it)
+ *         architects.csv (who designed what; rows with something in "To do" wait)
  *         positions.csv (coordinates pasted from Google Maps; these win)
  * Writes  osm-cache.json (OpenStreetMap answers, so nothing is asked twice)
  *         check-map.kml (every position, to import into Google My Maps and look at)
  */
 import { existsSync, writeFileSync } from "node:fs";
 import { Client } from "pg";
-import { editDistance, miles, readCorrections, readNote, readPins, readPositions, readSheet, sameKey, splitName, squash, type Pin, type Position, type SheetRow } from "./lib/golf-files.ts";
+import { editDistance, miles, readArchitects, readCorrections, readNote, readPins, readPositions, readSheet, sameKey, splitName, squash, type Pin, type Position, type SheetRow } from "./lib/golf-files.ts";
 import { matchCourse, osmRef, placeCity, STATES, type Match } from "./lib/golf-match.ts";
-import { importCourses, type CourseRow } from "./lib/golf-write.ts";
+import { importArchitects, importCourses, type CourseRow } from "./lib/golf-write.ts";
 import { Nominatim } from "./lib/nominatim.ts";
 import { pgConnectionString } from "../src/lib/pg-conn.ts";
 
@@ -43,9 +44,10 @@ const sheet = readSheet(`${DIR}/courses.csv`);
 const pins = readPins(`${DIR}/my-map.kml`);
 const fixes = readCorrections(`${DIR}/corrections.json`);
 const pasted = readPositions(`${DIR}/positions.csv`);
+const credits = readArchitects(`${DIR}/architects.csv`);
 const known = new Set(sheet.map((r) => r.name));
-const unknown = [...Object.keys(fixes), ...Object.values(fixes).flatMap((f) => f.samePinAs ?? []), ...pasted.keys()].filter((k) => !known.has(k));
-if (unknown.length) throw new Error(`corrections.json or positions.csv names courses the sheet doesn't have: ${unknown.join(", ")}`);
+const unknown = [...Object.keys(fixes), ...Object.values(fixes).flatMap((f) => f.samePinAs ?? []), ...pasted.keys(), ...credits.keys()].filter((k) => !known.has(k));
+if (unknown.length) throw new Error(`corrections.json, positions.csv or architects.csv names courses the sheet doesn't have: ${unknown.join(", ")}`);
 
 const title = (s: string) => say(`\n## ${s}\n`);
 const line = (...parts: (string | number)[]) => say("- " + parts.join(" | "));
@@ -136,6 +138,10 @@ list("Renamed (old name on hover)", sheet.flatMap((r) => (fixes[r.name]?.formerN
 list("Closed", notes.filter((x) => x.n.closed).map(({ r }) => squash(r.name)));
 list("No badge fits, kept as the private note", notes.filter((x) => x.n.other.length && !x.n.pgaTourSite).map(({ r, n }) => `${squash(r.name)}: ${n.other.join("; ")}`));
 
+// ---- Architects
+title("Architects");
+line(`credited ${credits.size}`, `waiting in architects.csv ${sheet.length - credits.size}`, `designers ${new Set([...credits.values()].flat()).size}`);
+
 // ---- Positions
 /** Pasted coordinates win, then a shared clubhouse, then OpenStreetMap unless my own pin falls outside its outline. */
 function position(row: SheetRow): Position | null {
@@ -219,6 +225,10 @@ if (importing) {
     console.log(`${branch}: ${done.added} added, ${done.updated.length} updated, ${done.unchanged} unchanged`);
     for (const u of done.updated) console.log(`- updated ${u}`);
     for (const k of done.kept) console.log(`- kept your edit in admin: ${k}`);
+    const by = await importArchitects(db, credits);
+    console.log(`architects: ${by.added} courses credited, ${by.updated.length} changed, ${by.unchanged} unchanged`);
+    for (const u of by.updated) console.log(`- changed ${u}`);
+    for (const k of by.kept) console.log(`- kept your edit in admin: ${k}`);
     for (const d of done.deleted) console.log(`- deleted in admin, left out: ${d}`);
   } finally {
     await db.end();

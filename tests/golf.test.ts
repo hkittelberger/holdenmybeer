@@ -1,10 +1,12 @@
 /** Migration 018, the golf import and the course lookup, on the local Docker Postgres. */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import pg from "pg";
-import { readNote, readPositions } from "../scripts/lib/golf-files.ts";
-import { importCourses, type CourseRow } from "../scripts/lib/golf-write.ts";
+import { readArchitects, readNote, readPositions } from "../scripts/lib/golf-files.ts";
+import { importArchitects, importCourses, type CourseRow } from "../scripts/lib/golf-write.ts";
 
 const module: string = "../web/src/lib/server/course-lookup.ts";
 const { searchCourses, searchPlan, CourseLookupError } = await import(module);
@@ -31,7 +33,7 @@ before(async () => {
   await db.query(readFileSync("migrations/018_golf.sql", "utf8"));
 });
 after(() => db.end());
-beforeEach(() => db.query("truncate golf_courses, golf_imports, golf_lookup_cache restart identity cascade"));
+beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache restart identity cascade"));
 
 describe("import", () => {
   test("running it twice changes nothing", async () => {
@@ -74,6 +76,31 @@ describe("import", () => {
     assert.deepEqual((await all()).map((c) => c.slug), ["erin-hills", "erin-hills-dallas"]);
     await assert.rejects(importCourses(db, new Map([["c", course({ name: "New" })], ["d", course({ name: "Bad", played_day: 3 })]])));
     assert.equal((await all()).length, 2);
+  });
+});
+
+describe("architects", () => {
+  const credits = async () => (await db.query("select string_agg(a.name, '; ' order by ca.position) as names from golf_course_architects ca join golf_architects a on a.id = ca.architect_id group by ca.course_id order by ca.course_id")).rows.map((r) => r.names);
+
+  test("co-designers are credited in order, once each, and an admin edit is kept", async () => {
+    await importCourses(db, new Map([["a", course()], ["b", course({ name: "B" })]]));
+    const first = new Map([["a", ["Michael Hurdzan", "Dana Fry"]], ["b", ["Dana Fry"]]]);
+    assert.equal((await importArchitects(db, first)).added, 2);
+    assert.deepEqual(await credits(), ["Michael Hurdzan; Dana Fry", "Dana Fry"]);
+    assert.equal((await importArchitects(db, first)).unchanged, 2);
+    // the course import must not forget what was credited
+    await importCourses(db, new Map([["a", course({ closed: true })]]));
+    assert.equal((await importArchitects(db, first)).unchanged, 2);
+    await db.query("delete from golf_course_architects where course_id = 1 and position = 0");
+    const next = await importArchitects(db, new Map([["a", ["Ron Whitten"]], ["b", ["Ron Whitten"]]]));
+    assert.deepEqual([next.kept.length, next.updated.length], [1, 1]);
+    assert.deepEqual(await credits(), ["Dana Fry", "Ron Whitten"]);
+  });
+
+  test("rows with something to do are left out", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "golf-")), "architects.csv");
+    writeFileSync(path, "Course,Architects,To do\r\nA,Pete Dye; Alice Dye,\r\nB,Pete Dye,check\r\nC,,\r\n");
+    assert.deepEqual([...readArchitects(path)], [["A", ["Pete Dye", "Alice Dye"]]]);
   });
 });
 

@@ -78,3 +78,42 @@ export async function importCourses(db: ClientBase, rows: Map<string, CourseRow>
     throw e;
   }
 }
+
+/**
+ * Credits each course's designers, in order. Runs after importCourses and keeps
+ * to the same rule: a list edited in admin stays as it is. A course that isn't
+ * in `credits` is left alone.
+ */
+export async function importArchitects(db: ClientBase, credits: Map<string, string[]>): Promise<Omit<ImportResult, "deleted">> {
+  const out = { added: 0, updated: [] as string[], kept: [] as string[], unchanged: 0 };
+  await db.query("begin");
+  try {
+    await db.query("lock table golf_imports in exclusive mode");
+    const past = new Map((await db.query("select import_key, course_id, data->'architects' as architects from golf_imports where course_id is not null")).rows.map((r) => [r.import_key as string, r]));
+    for (const [key, names] of credits) {
+      const before = past.get(key);
+      if (!before) continue; // deleted in admin
+      const now = (await db.query(
+        "select a.name from golf_course_architects ca join golf_architects a on a.id = ca.architect_id where ca.course_id = $1 order by ca.position, a.name", [before.course_id],
+      )).rows.map((r) => r.name as string);
+      const last: string[] = before.architects ?? [];
+      if (same(names, last)) { out.unchanged++; continue; }
+      if (!same(now, names)) {
+        if (!same(now, last)) { out.kept.push(`${key}: architects`); continue; }
+        await db.query("delete from golf_course_architects where course_id = $1", [before.course_id]);
+        for (const [position, name] of names.entries()) {
+          await db.query("insert into golf_architects (slug, name) values ($1, $2) on conflict (name) do nothing", [slugify(name), name]);
+          await db.query("insert into golf_course_architects (course_id, architect_id, position) select $1, id, $3 from golf_architects where name = $2", [before.course_id, name, position]);
+        }
+        if (now.length) out.updated.push(`${key}: ${now.join("; ")} → ${names.join("; ")}`);
+        else out.added++;
+      }
+      await db.query("update golf_imports set data = data || jsonb_build_object('architects', $2::jsonb) where import_key = $1", [key, JSON.stringify(names)]);
+    }
+    await db.query("commit");
+    return out;
+  } catch (e) {
+    await db.query("rollback");
+    throw e;
+  }
+}
