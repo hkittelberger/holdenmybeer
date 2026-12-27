@@ -15,7 +15,7 @@ import {
 	type Mine,
 	type Ranked
 } from '../golf/rankings.ts';
-import { plain } from '../golf/course.ts';
+import { nameKey, plain } from '../golf/course.ts';
 import { STATES } from '../golf/places.ts';
 import { CourseError, transaction } from './golf-save.ts';
 
@@ -279,6 +279,16 @@ type Search = (
 	enough: (hits: CourseHit[]) => boolean
 ) => Promise<CourseHit[]>;
 
+/** The whole name, then the course without its resort, then the resort: its other courses are close. */
+function searchNames(name: string): string[] {
+	const [, resort, course] = name.match(/^(.+?)(?::\s+|\s*\()(.+?)\)?$/) ?? [];
+	const names = [name.replace(/[:()]/g, ' ')];
+	// "Lower" or "East" alone finds anything
+	if (course && nameKey(course).length > 6) names.push(course);
+	if (resort) names.push(resort);
+	return names;
+}
+
 /** Looks up the next course without a position. Undefined when there are none left. */
 export async function findNextPlace(
 	db: Db,
@@ -289,12 +299,12 @@ export async function findNextPlace(
 	if (!next) return undefined;
 	const sure = (hits: CourseHit[]) =>
 		hits.some((h) => h.region === next.region && likeness(next, h.name) >= 2);
-	const hits = await search(
-		next.name.replace(/[:()]/g, ' '),
-		`${next.city} ${STATES[next.region] ?? ''}`,
-		sure
-	);
-	const hit = pickHit(next, hits);
+	const near = `${next.city} ${STATES[next.region] ?? ''}`;
+	let hit: CourseHit | undefined;
+	for (const text of searchNames(next.name)) {
+		hit = pickHit(next, await search(text, near, sure));
+		if (hit) break;
+	}
 	await setPlace(db, next.key, hit ? { lat: hit.lat, lng: hit.lng } : null);
 	return { name: next.name, found: hit?.name ?? null, left: todo.length - 1 };
 }

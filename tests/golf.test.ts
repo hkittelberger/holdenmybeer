@@ -513,6 +513,15 @@ Explore our complete review`).join("\n")}`;
     assert.deepEqual((await web.loadEditions(pool)).map((e: any) => e.played), [1, 1]);
   });
 
+  test("positions: a course the map lacks falls back to its resort", async () => {
+    await web.saveEdition(pool, edition("2025-26", { 1: "1. Baltusrol Golf Club: Lower, Springfield, NJ", 2: "2. Big Cedar Lodge: Payne's Valley, Hollister, MO" }));
+    const asked: string[] = [];
+    const search = async (text: string) => { asked.push(text.replace(/ +/g, " ")); return text === "Baltusrol Golf Club" ? [{ name: text, region: "NJ", city: "Springfield", country: "US", lat: 40, lng: -74 }] : []; };
+    assert.equal((await web.findNextPlace(pool, search)).found, "Baltusrol Golf Club");
+    assert.equal((await web.findNextPlace(pool, search)).found, null);
+    assert.deepEqual(asked, ["Baltusrol Golf Club Lower", "Baltusrol Golf Club", "Big Cedar Lodge Payne's Valley", "Payne's Valley", "Big Cedar Lodge"]);
+  });
+
   test("positions: once a course, kept for the next edition, and it can stop and carry on", async () => {
     const id = (await add("Links Number 3", "Town", "TX")).id;
     await web.saveEdition(pool, edition("2025-26", {}, [[3, id]]));
