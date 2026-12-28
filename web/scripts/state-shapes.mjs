@@ -1,12 +1,12 @@
 // Draws each state's outline in a 40 by 40 box, for the "By state" board, from
-// the map's own data. Run it after changing static/map/us-states.geojson:
+// the map's own data. Run it after changing static/map/v1/us-states.geojson:
 //
 //   node scripts/state-shapes.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const web = join(import.meta.dirname, '..');
-const { features } = JSON.parse(readFileSync(join(web, 'static/map/us-states.geojson'), 'utf8'));
+const { features } = JSON.parse(readFileSync(join(web, 'static/map/v1/us-states.geojson'), 'utf8'));
 const SIZE = 40;
 
 const shapes = features.map(({ properties, geometry }) => {

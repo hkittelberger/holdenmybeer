@@ -618,9 +618,9 @@ describe("the public page's data", () => {
     const sent = await load();
     assert.deepEqual(Object.keys(sent).sort(), ["courses", "latest", "milestones", "picks", "thisYear", "top100"]);
     assert.deepEqual(Object.keys(sent.courses[0]).sort(), [
-      "architects", "city", "closed", "collegeHome", "country", "formerNames", "month", "name", "pgaTourSite", "ranks", "region", "slug", "top10", "usOpenYears", "year"]);
+      "architects", "city", "closed", "collegeHome", "country", "formerNames", "lat", "lng", "month", "name", "pgaTourSite", "ranks", "region", "slug", "top10", "usOpenYears", "year"]);
     const text = JSON.stringify({ ...sent, thisYear: 0 });
-    for (const secret of ["SECRET", "my_maps", "23", "43.2", "-88.4"]) assert.ok(!text.includes(secret), secret);
+    for (const secret of ["SECRET", "my_maps", "23"]) assert.ok(!text.includes(secret), secret);
   });
 
   test("the latest course: by date, never by guessing, and the order doesn't give away the day", async () => {

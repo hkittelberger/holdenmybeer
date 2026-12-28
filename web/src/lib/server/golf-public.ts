@@ -34,7 +34,7 @@ select
 	(select json_agg(json_build_object(
 		'slug', c.slug, 'name', c.name, 'formerNames', c.former_names,
 		'city', c.city, 'region', c.region, 'country', c.country,
-		'year', c.played_year, 'month', c.played_month,
+		'lat', c.lat, 'lng', c.lng, 'year', c.played_year, 'month', c.played_month,
 		'architects', coalesce((select json_agg(a.name order by ca.position, a.name)
 			from golf_course_architects ca join golf_architects a on a.id = ca.architect_id
 			where ca.course_id = c.id), '[]'),

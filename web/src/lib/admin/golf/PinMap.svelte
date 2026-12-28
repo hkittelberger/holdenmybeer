@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import type { Map as MapLibre } from 'maplibre-gl';
 	import { cityLabels, type City, type CityLabel } from '$lib/golf/city-labels';
+	import { loadMapLibre } from '$lib/golf/load-map';
+	import * as style from '$lib/golf/map-style';
 
 	/** View only. The pin is always the middle, so only the map underneath moves. */
 	let { lat, lng }: { lat: number; lng: number } = $props();
@@ -15,18 +17,14 @@
 		let gone = false;
 		let made: MapLibre | undefined;
 		(async () => {
-			const [{ Map, setWorkerUrl }, worker, style, cities] = await Promise.all([
-				import('maplibre-gl'),
-				import('maplibre-gl/dist/maplibre-gl-worker.mjs?url'),
-				import('$lib/golf/map-style'),
-				fetch('/map/cities.json').then((r) => r.json() as Promise<City[]>),
-				import('maplibre-gl/dist/maplibre-gl.css')
+			const [{ Map }, cities] = await Promise.all([
+				loadMapLibre(),
+				fetch(`${style.MAP_DATA}/cities.json`).then((r) => r.json() as Promise<City[]>)
 			]);
 			if (gone) return;
-			setWorkerUrl(worker.default);
 			made = new Map({
 				container: box,
-				style: style.buildMapStyle(style.readMapColors(), '/map'),
+				style: style.buildMapStyle(style.readMapColors(), style.MAP_DATA),
 				center: [lng, lat],
 				zoom: 5.8,
 				minZoom: 2,

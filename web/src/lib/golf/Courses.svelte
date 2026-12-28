@@ -7,9 +7,9 @@
 	import RankBoard from '$lib/design/RankBoard.svelte';
 	import SectionHeader from '$lib/design/SectionHeader.svelte';
 	import CourseFilters from '$lib/golf/CourseFilters.svelte';
+	import CourseMap from '$lib/golf/CourseMap.svelte';
 	import CourseTable from '$lib/golf/CourseTable.svelte';
 	import HoleProgress, { type Marked } from '$lib/golf/HoleProgress.svelte';
-	import MapSpace from '$lib/golf/MapSpace.svelte';
 	import Totals from '$lib/golf/Totals.svelte';
 	import Wishlist from '$lib/golf/Wishlist.svelte';
 	import YearChart from '$lib/golf/YearChart.svelte';
@@ -227,7 +227,7 @@
 			: ''}
 	/>
 	{#if played}<div class="mb-6">{@render search()}</div>{/if}
-	<MapSpace />
+	<CourseMap courses={data.courses} {matches} />
 </section>
 
 <section

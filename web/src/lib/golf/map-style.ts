@@ -50,6 +50,8 @@ export function readMapColors(): MapColors {
 /** Roads and city names appear from this zoom. */
 export const DETAIL_ZOOM = 4.2;
 export const MAX_ZOOM = 8;
+/** Browsers keep these files for a year (web/_headers): changed data needs a new folder. */
+export const MAP_DATA = '/map/v1';
 
 /**
  * Feature state drives everything that changes, on sources `states` and `france`:
@@ -124,21 +126,24 @@ export function buildMapStyle(c: MapColors, data: string): StyleSpecification {
 	} as StyleSpecification;
 }
 
-/** Where the map opens, by layout. Centres are [lng, lat]. */
+/** Where the map opens, by layout. Centres are [lng, lat]. `course`: at least this close to open one. */
 export const VIEWS = {
 	desktop: {
 		us: { center: [-95.4, 37.7], zoom: 3.63 },
 		france: { center: [2.3, 46.6], zoom: 4.74 },
-		course: 5.45
+		course: 5.45,
+		min: 3.3
 	},
 	tablet: {
 		us: { center: [-95.4, 38], zoom: 3.12 },
 		france: { center: [2.3, 46.6], zoom: 4.45 },
-		course: 5.19
+		course: 5.19,
+		min: 2.8
 	},
 	phone: {
 		us: { center: [-95.9, 37], zoom: 2.16 },
 		france: { center: [2.3, 46.6], zoom: 3.88 },
-		course: 4.95
+		course: 4.95,
+		min: 1.8
 	}
 } as const;

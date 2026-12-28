@@ -23,6 +23,7 @@ export default defineConfig({
 			// (this site is fully SSR on Workers), hashes for anything prerendered.
 			// SvelteKit injects the nonce/hash into its own <script>/<style>; the
 			// host allowlists below cover Google Fonts and Spotify cover art.
+			// `blob:` pictures and the worker are for the map (MapLibre).
 			csp: {
 				mode: 'auto',
 				directives: {
@@ -30,8 +31,9 @@ export default defineConfig({
 					'script-src': ['self'],
 					'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 					'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
-					'img-src': ['self', 'data:', 'https://*.scdn.co', 'https://*.spotifycdn.com'],
+					'img-src': ['self', 'data:', 'blob:', 'https://*.scdn.co', 'https://*.spotifycdn.com'],
 					'connect-src': ['self'],
+					'worker-src': ['self'],
 					'frame-ancestors': ['none'],
 					'base-uri': ['self'],
 					'form-action': ['self'],

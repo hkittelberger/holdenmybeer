@@ -1,8 +1,17 @@
-<!-- Holds the map's place, at its final size, until Build 4. -->
+<!-- The map's place, at its final size from the start, and the credit under it. -->
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	let { text = 'Loading the map', children }: { text?: string; children?: Snippet } = $props();
+</script>
+
 <div
-	class="mat grid h-[500px] place-items-center bg-map-land max-[780px]:-mx-[22px] min-[780px]:h-[540px] min-[1180px]:h-[640px]"
+	class="mat relative grid h-[500px] place-items-center bg-map-land max-[780px]:-mx-[22px] min-[780px]:h-[540px] min-[1180px]:h-[640px]"
 >
-	<p class="u-caps font-mono text-[11px] tracking-[0.16em] text-ink-faint">The map goes here</p>
+	{#if text}
+		<p class="u-caps font-mono text-[11px] tracking-[0.16em] text-ink-faint">{text}</p>
+	{/if}
+	{@render children?.()}
 </div>
 <p class="mt-2 text-right font-mono text-[11px] text-ink-muted">
 	<a

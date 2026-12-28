@@ -357,7 +357,10 @@ is worked out from the tables, so a course added in admin shows up on reload.
 - The top 10 shows "Still being picked" until all ten places are filled.
 - The hole is drawn in `HoleDesktop.svelte` and `HolePhone.svelte`. After changing
   its line, run `node scripts/hole-points.mjs` in `web/`.
-- The map is still to come: `MapSpace.svelte` holds its place.
+- The map is `CourseMap.svelte` (MapLibre 6, no tile server). It loads itself when
+  it is 600px from the screen. `load-map.ts` is the one place MapLibre is loaded.
+- The map's shapes are in `web/static/map/v1/` and browsers keep them for a year
+  (`web/_headers`). To change one, make a new folder and point `MAP_DATA` at it.
 
 **The admin pages.** `/admin` is the start for golf and music.
 

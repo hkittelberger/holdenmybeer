@@ -10,6 +10,9 @@ export interface PublicCourse extends Region {
 	name: string;
 	formerNames: string[];
 	city: string;
+	/** for its pin; courses at one clubhouse share one */
+	lat: number;
+	lng: number;
 	/** the first time I played it. Never the day */
 	year: number;
 	month: number | null;
