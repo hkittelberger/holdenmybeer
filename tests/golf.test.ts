@@ -33,7 +33,7 @@ before(async () => {
   for (const file of ["018_golf", "019_golf_admin"]) await db.query(readFileSync(`migrations/${file}.sql`, "utf8"));
 });
 after(() => db.end());
-beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache, golf_ranking_editions restart identity cascade"));
+beforeEach(() => db.query("truncate golf_courses, golf_architects, golf_imports, golf_lookup_cache, golf_ranking_editions, golf_wishlist_picks restart identity cascade"));
 
 describe("import", () => {
   test("running it twice changes nothing", async () => {
@@ -541,5 +541,68 @@ Explore our complete review`).join("\n")}`;
     await assert.rejects(web.setPlace(pool, "nothing|TX", { lat: 31, lng: -91 }), /isn’t on a list/);
     await web.saveEdition(pool, edition("2027-28"));
     assert.deepEqual((await web.loadWanted(pool)).slice(0, 3).map((w: any) => [w.rank, w.lat]), [[1, 3], [2, 31], [3, null]]);
+  });
+});
+
+describe("top 10, milestones and wishlist", () => {
+  let web: any, rules: any, pool: pg.Pool, ids: number[];
+  before(async () => {
+    [web, rules] = await Promise.all(["../web/src/lib/server/golf-highlights.ts", "../web/src/lib/golf/highlights.ts"].map((f) => import(f)));
+    pool = new pg.Pool({ connectionString: `${SERVER}/${DB}`, options: "-c search_path=public" });
+    await db.query("create table if not exists reviews (id int)");
+  });
+  after(() => pool.end());
+  beforeEach(async () => {
+    await importCourses(db, new Map(Array.from({ length: 12 }, (_, i) => [`${i}`, course({ name: `Links ${i}`, played_year: 2012 + Math.floor(i / 3) })])));
+    ids = (await all()).map((c) => c.id);
+  });
+
+  test("the top 10 saves in any order, with gaps, and all or nothing", async () => {
+    const top = [ids[3], null, ids[1], null, null, null, null, null, null, ids[0]];
+    await web.saveTopTen(pool, top);
+    assert.deepEqual(await web.loadTopTen(pool), top);
+    const swapped = [ids[1], ids[3], ids[0], ...Array(7).fill(null)];
+    await web.saveTopTen(pool, swapped);
+    for (const [bad, message] of [[[ids[1], ids[1], ...Array(8).fill(null)], /twice/], [[9999, ...Array(9).fill(null)], /deleted/]] as const) await assert.rejects(web.saveTopTen(pool, bad), message);
+    for (const bad of [null, [], [1], Array(10).fill("1"), Array(11).fill(null)]) assert.throws(() => web.saveTopTen(pool, bad), /ten places/);
+    assert.deepEqual(await web.loadTopTen(pool), swapped);
+    await db.query("delete from golf_courses where id = $1", [ids[3]]);
+    assert.deepEqual((await web.loadTopTen(pool)).slice(0, 3), [ids[1], null, ids[0]]);
+  });
+
+  test("milestones: the year each falls in, swapping, and what is refused", async () => {
+    const years = (await all()).map((c) => c.played_year).reverse();
+    assert.deepEqual([1, 3, 4, 12, 13].map((n) => rules.yearOf(n, years)), [2012, 2012, 2013, 2015, undefined]);
+    await web.saveMilestones(pool, [[1, ids[0]], [50, ids[1]]]);
+    await web.saveMilestones(pool, [[50, ids[0]], [1, ids[1]]]);
+    assert.deepEqual(await web.loadMilestones(pool), [[1, ids[1]], [50, ids[0]]]);
+    await assert.rejects(web.saveMilestones(pool, [[1, ids[0]], [50, ids[0]]]), /twice/);
+    for (const bad of [null, {}, [[2, ids[0]]], [[1, ids[0]], [1, ids[1]]], [[1]]]) assert.throws(() => web.saveMilestones(pool, bad), /aren’t milestones/);
+    await web.saveMilestones(pool, []);
+    assert.deepEqual(await web.loadMilestones(pool), []);
+  });
+
+  test("wishlist: newest first, undo goes back to its place, no repeats", async () => {
+    const pick = (name: string, over = {}) => web.readPick({ name, city: "Town", region: "GB", country: "GB", lat: 56, lng: -2, id: 7, ...over });
+    for (const n of ["One", "Two", "Three"]) await web.addPick(pool, pick(n));
+    const names = async () => (await web.loadPicks(pool)).map((p: any) => p.name);
+    assert.deepEqual(await names(), ["Three", "Two", "One"]);
+    const two = (await web.loadPicks(pool))[1];
+    await web.removePick(pool, two.id);
+    await web.removePick(pool, two.id);
+    await web.addPick(pool, web.readPick(two));
+    assert.deepEqual(await names(), ["Three", "Two", "One"]);
+    await assert.rejects(web.addPick(pool, pick("The Two Golf Club")), /on your wishlist already/);
+    await assert.rejects(web.addPick(pool, pick("Links 3", { region: "WI", country: "US" })), /played Links 3 already/);
+    for (const [over, message] of [[{ name: " " }, /name/], [{ region: "ZZ", country: "US" }, /state/], [{ lat: null }, /position/], [{ lng: "1" }, /position/]] as const) assert.throws(() => pick("Four", over), message);
+  });
+
+  test("the admin home counts what is there", async () => {
+    await web.saveTopTen(pool, [ids[0], ...Array(9).fill(null)]);
+    await db.query("update golf_courses set photo_key = 'x' where id = $1", [ids[0]]);
+    assert.deepEqual(await web.loadSummary(pool), { courses: 12, noArchitect: 12, noPhoto: 11, year: 2015, inYear: 3, top: 1, milestones: [], picks: 0, editions: [], reviews: 0 });
+    await db.query("truncate golf_courses cascade");
+    const none = await web.loadSummary(pool);
+    assert.deepEqual([none.courses, none.year, none.inYear], [0, null, 0]);
   });
 });

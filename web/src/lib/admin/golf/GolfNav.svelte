@@ -3,12 +3,11 @@
 
 	let { current = '', add = false }: { current?: string; add?: boolean } = $props();
 
-	// The ones without an address are still being built.
-	const pages: { label: string; href?: string }[] = [
+	const pages = [
 		{ label: 'Courses', href: '/admin/golf' },
-		{ label: 'Top 10' },
-		{ label: 'Milestones' },
-		{ label: 'Wishlist' },
+		{ label: 'Top 10', href: '/admin/golf/top-10' },
+		{ label: 'Milestones', href: '/admin/golf/milestones' },
+		{ label: 'Wishlist', href: '/admin/golf/wishlist' },
 		{ label: 'Rankings', href: '/admin/golf/rankings' }
 	];
 	const box =
@@ -20,17 +19,13 @@
 		class="inline-flex overflow-hidden rounded-sm border border-border-strong bg-raised max-[780px]:w-full"
 	>
 		{#each pages as p (p.label)}
-			{#if p.href}
-				<a
-					href={p.href}
-					aria-current={p.label === current ? 'page' : undefined}
-					class="{box} focus-visible:-outline-offset-2 {p.label === current
-						? 'bg-copper text-copper-text'
-						: 'text-ink-muted hover:text-copper'}">{p.label}</a
-				>
-			{:else}
-				<span class="{box} text-ink-faintest opacity-60" title="Not built yet">{p.label}</span>
-			{/if}
+			<a
+				href={p.href}
+				aria-current={p.label === current ? 'page' : undefined}
+				class="{box} focus-visible:-outline-offset-2 {p.label === current
+					? 'bg-copper text-copper-text'
+					: 'text-ink-muted hover:text-copper'}">{p.label}</a
+			>
 		{/each}
 	</div>
 	{#if add}

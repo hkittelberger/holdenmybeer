@@ -14,6 +14,7 @@
 </script>
 
 <h2
+	id="merging"
 	class="u-caps mt-10 font-display text-[26px] font-bold"
 	style="font-variation-settings:'wdth' 116"
 >

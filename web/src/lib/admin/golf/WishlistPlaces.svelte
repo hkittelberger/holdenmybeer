@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
+	import { postJson } from '$lib/admin/post';
 	import Spinner from '$lib/admin/Spinner.svelte';
 	import { card, outline, solid } from '$lib/admin/styles';
 	import type { Wanted } from '$lib/server/golf-rankings';
@@ -23,17 +24,11 @@
 	let failed = $state('');
 	let changing = $state('');
 
-	async function send(body: object) {
-		const res = await fetch('/admin/golf/rankings/positions', {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify(body)
-		}).catch(() => null);
-		if (!res) throw new Error('The connection dropped.');
-		const data = await res.json().catch(() => null);
-		if (!res.ok) throw new Error(data?.message ?? 'Something went wrong.');
-		return data;
-	}
+	const send = (body: object) =>
+		postJson<{ next: { name: string; found: string | null; left: number } | null }>(
+			'/admin/golf/rankings/positions',
+			body
+		);
 
 	/** One course a request: stopping, or closing the page, loses nothing. */
 	async function find() {

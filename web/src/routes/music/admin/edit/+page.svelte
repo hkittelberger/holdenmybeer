@@ -188,7 +188,8 @@
 
 	<!-- ══ top five wheel ══════════════════════════════════════════════ -->
 	<h2
-		class="u-caps mt-10 font-display text-[26px] font-bold"
+		id="wheel"
+		class="u-caps mt-10 scroll-mt-6 font-display text-[26px] font-bold"
 		style="font-variation-settings:'wdth' 116"
 	>
 		Top five wheel
@@ -284,7 +285,8 @@
 
 	<!-- ══ yearly playlist links ══════════════════════════════════════ -->
 	<h2
-		class="u-caps mt-10 font-display text-[26px] font-bold"
+		id="playlists"
+		class="u-caps mt-10 scroll-mt-6 font-display text-[26px] font-bold"
 		style="font-variation-settings:'wdth' 116"
 	>
 		Yearly playlist links
@@ -347,7 +349,8 @@
 
 	<!-- ══ spotify profile ═══════════════════════════════════════════ -->
 	<h2
-		class="u-caps mt-10 font-display text-[26px] font-bold"
+		id="profile"
+		class="u-caps mt-10 scroll-mt-6 font-display text-[26px] font-bold"
 		style="font-variation-settings:'wdth' 116"
 	>
 		Spotify profile

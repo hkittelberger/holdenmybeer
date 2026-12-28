@@ -139,6 +139,9 @@ First-time / new machine: `npx wrangler login`. Secrets:
 | `/` `/courses` `/design` `/photos` | placeholders |
 | `/music` | **Album ranking / catalogue** — Top-5 carousel, sortable/filterable table, per-album detail popup (badges, track-time breakdown, review) |
 | `/music/stats` | **Listening stats** — minutes by year, top artists/albums/songs, listening heatmap, discovery-rate chart, per-year playlist; artist detail modal |
+| `/admin` | the start of both admin areas: golf and music |
+| `/admin/golf/…` | golf tools, see [Golf courses](#golf-courses) |
+| `/golf-photos/<key>` | course photos and aerial views from R2 |
 | `/music/admin` | password gate (shared password, HMAC-signed httpOnly cookie) |
 | `/music/admin/edit` | curator tools — add/edit a rating (Spotify search autofill), reorder the Top-5 carousel, set per-year playlist links + Spotify profile URL, review and merge songs, link album editions |
 
@@ -339,7 +342,53 @@ Reads are in `web/src/lib/server/album-detail.ts`, writes in `reviews.ts`.
 
 ### Golf courses
 
-Tables: `migrations/018_golf.sql`, which only adds. No page shows them yet.
+Tables: `migrations/018_golf.sql` and `019_golf_admin.sql`, which only add.
+The admin pages use them; the public page comes next.
+
+**The admin pages.** `/admin` is the start for golf and music.
+
+| Page | What |
+|---|---|
+| `/admin/golf` | every course, with search and filters for a missing architect or photo |
+| `/admin/golf/add`, `/admin/golf/<id>` | one form: look a course up, or paste its coordinates when OpenStreetMap lacks it. The date is the first time I played it |
+| `/admin/golf/top-10` | drag or use the arrows. The public page needs all ten |
+| `/admin/golf/milestones` | which course was number 1, 50, 100 and 200 |
+| `/admin/golf/wishlist` | my own picks |
+| `/admin/golf/rankings` | Golf Digest's lists, and positions for the unplayed courses on them |
+
+The day played and the private note must never reach a public page:
+`web/src/lib/server/golf-*.ts` is for admin only.
+
+**Entering a new ranking.** Golf Digest makes a new list about every two years,
+and `/admin` says when one is due.
+
+1. At `/admin/golf/rankings`, pick the list (Public or All courses) and check
+   the edition, such as `2027-28`.
+2. Paste the list: one course a line (`10. Erin Hills, Hartford, WI`), or the
+   text copied from Golf Digest's page. All 100 ranks have to be read.
+3. Press "Match to my courses", answer the unsure ones and save. "Played it?"
+   under "Not played yet" picks a match it missed.
+4. Press "Find positions" for the new courses, and paste coordinates for the
+   ones it can't find.
+
+Older editions are kept for the Best and Former badges, so don't delete them. A
+course added later takes its rank by itself when the match is certain.
+
+**Photos and aerials** are files in the R2 bucket `holdenmybeer-golf-photos`
+(`GOLF_PHOTOS` in `web/wrangler.jsonc`), served from `/golf-photos/<key>`. Every
+upload gets a new key, so they are cached for good. The browser shrinks a photo
+and strips its location and time, and the server refuses one that still has
+them. Aerials come from the USGS when a US course is saved or its pin moves.
+
+**Running it locally.** `web/.env` may point at the live database, so put a Neon
+branch's `DATABASE_URL` in front, which wins. Photos also need `npx wrangler login`
+and `GOLF_BUCKET=real`; without it uploads are refused, because the database
+would point at files the bucket doesn't have:
+
+```
+cd web
+DATABASE_URL=postgresql://… GOLF_BUCKET=real npm run dev
+```
 
 **The import.** My course list lives in `data/golf/` (git-ignored: the notes are
 private). `npm run golf:report` reads it and prints what it found, without a
@@ -362,7 +411,8 @@ course by name with OpenStreetMap's Nominatim. Its rules: one request a second,
 answers saved (`golf_lookup_cache`), and "© OpenStreetMap contributors" shown
 wherever the results are. Another service can replace it by changing that file.
 
-`npm run test:golf` tests the import and the lookup on the local Docker Postgres.
+`npm run test:golf` tests the import, the lookup, saving, photos and rankings on
+the local Docker Postgres.
 
 ### Keeping metadata fresh
 
