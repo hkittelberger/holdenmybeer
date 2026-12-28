@@ -680,3 +680,23 @@ describe("the hole", () => {
     assert.ok(!isState({ region: "DC", country: "US" }) && !isState({ region: "CA", country: "CA" }));
   });
 });
+
+const { byArchitect, countBy, perYear } = await import(`${lib}public.ts`);
+const { NOTHING, readFilters, writeFilters } = await import(`${lib}filters.ts`);
+
+describe("the chart, the boards and the address", () => {
+  test("counts", () => {
+    assert.deepEqual(perYear([{ year: 2023 }, { year: 2023 }, { year: 2025 }], 2026).map((y: { value: number }) => y.value), [2, 0, 1, 0]);
+    assert.deepEqual(perYear([], 2026), []);
+    assert.deepEqual(byArchitect([{ architects: ["B", "A"] }, { architects: ["B"] }, { architects: [] }]), [{ name: "B", count: 2 }, { name: "A", count: 1 }]);
+    assert.deepEqual(countBy([{ region: "OH", country: "US" }, { region: "CA", country: "CA" }, { region: "CA", country: "US" }, { region: "CA", country: "US" }]).map((p: { country: string; count: number }) => [p.country, p.count]), [["US", 2], ["CA", 1], ["US", 1]]);
+  });
+
+  test("filters survive a trip through the address; nonsense is dropped", () => {
+    const f = { ...NOTHING, q: "bear & co", place: "US-TX", architect: "Robert Trent Jones Sr.", from: 2015, to: 2019, view: "all" };
+    assert.deepEqual(readFilters(new URLSearchParams(writeFilters(f))), f);
+    assert.equal(writeFilters(NOTHING), "");
+    assert.deepEqual(readFilters(new URLSearchParams("place=ZZ&from=x&to=99&view=hm&other=1")), NOTHING);
+    assert.equal(readFilters(new URLSearchParams("from=2020&to=2016")).from, 2016);
+  });
+});

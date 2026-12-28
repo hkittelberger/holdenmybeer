@@ -81,3 +81,26 @@ export function pace(years: number[], thisYear: number): string {
 	const perYear = played / Math.max(1, thisYear - Math.min(...years));
 	return `At this pace, ${GOAL} comes in ${Math.floor(thisYear + (GOAL - played) / perYear)}`;
 }
+
+/** Every designer, most first. Co-designers each get the credit. */
+export function byArchitect(
+	courses: { architects: string[] }[]
+): { name: string; count: number }[] {
+	const found = new Map<string, number>();
+	for (const name of courses.flatMap((c) => c.architects))
+		found.set(name, (found.get(name) ?? 0) + 1);
+	return [...found]
+		.map(([name, count]) => ({ name, count }))
+		.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+/** From my first year to this one, with the empty years in between. */
+export function perYear(courses: { year: number }[], thisYear: number) {
+	if (!courses.length) return [];
+	const years = courses.map((c) => c.year);
+	const [first, last] = [Math.min(...years), Math.max(thisYear, ...years)];
+	return Array.from({ length: last - first + 1 }, (_, i) => ({
+		year: first + i,
+		value: years.filter((y) => y === first + i).length
+	}));
+}
