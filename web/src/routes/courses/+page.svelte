@@ -1,18 +1,31 @@
 <script lang="ts">
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Breadcrumbs from '$lib/components/Breadcrumbs.svelte';
 	import Seo from '$lib/components/Seo.svelte';
 	import RankBoard from '$lib/design/RankBoard.svelte';
 	import SectionHeader from '$lib/design/SectionHeader.svelte';
+	import CourseFilters from '$lib/golf/CourseFilters.svelte';
+	import CourseTable from '$lib/golf/CourseTable.svelte';
 	import HoleProgress, { type Marked } from '$lib/golf/HoleProgress.svelte';
+	import MapSpace from '$lib/golf/MapSpace.svelte';
 	import Totals from '$lib/golf/Totals.svelte';
 	import YearChart from '$lib/golf/YearChart.svelte';
+	import { PAGE, byDate, fits, wishlistIn } from '$lib/golf/filters';
 	import { Filters } from '$lib/golf/filters.svelte';
 	import { whenPlayed } from '$lib/golf/course';
 	import { countryName, regionKey, regionName } from '$lib/golf/places';
-	import { GOAL, byArchitect, countBy, isState, listed, pace, perYear } from '$lib/golf/public';
+	import {
+		GOAL,
+		byArchitect,
+		countBy,
+		isState,
+		listed,
+		pace,
+		perYear,
+		type PublicCourse
+	} from '$lib/golf/public';
 
 	let { data } = $props();
 
@@ -29,6 +42,36 @@
 		}, 250);
 		return () => clearTimeout(timer);
 	});
+
+	const matches = $derived(
+		byDate(
+			data.courses.filter((c) => fits(c, filters.values)),
+			filters.values.sort === 'oldest'
+		)
+	);
+
+	// ── moving to what was chosen ──
+	let list = $state<HTMLElement>();
+	const show = (el: Element | null | undefined, block: ScrollLogicalPosition) =>
+		el?.scrollIntoView({
+			block,
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+		});
+	/** After a click on the chart or a board. Build 4 goes to the map instead. */
+	async function toList(on: boolean) {
+		if (!on) return;
+		await tick(); // the chips above the list move it
+		show(list, 'start');
+	}
+	/** A course from the suggestions: turn to its page, mark it, and go there. */
+	async function pick(c: PublicCourse) {
+		filters.values.page = Math.floor(matches.indexOf(c) / PAGE) + 1;
+		filters.selected = c.slug;
+		await tick();
+		const row = document.getElementById(`course-${c.slug}`);
+		show(row, 'center');
+		row?.querySelector('button')?.focus({ preventScroll: true });
+	}
 
 	const played = $derived(data.courses.length);
 	const bySlug = $derived(new Map(data.courses.map((c) => [c.slug, c])));
@@ -135,7 +178,7 @@
 				<YearChart
 					data={perYear(data.courses, data.thisYear)}
 					selected={filters.year}
-					onselect={(y) => filters.toggleYear(y)}
+					onselect={(y) => toList(filters.toggleYear(y))}
 				/>
 			</div>
 			<div class="mt-6 grid gap-6 min-[780px]:grid-cols-2">
@@ -148,7 +191,7 @@
 					compact
 					valueSuffix={courses}
 					selected={filters.values.place}
-					onselect={(it) => filters.togglePlace(it.key)}
+					onselect={(it) => toList(filters.togglePlace(it.key))}
 				/>
 				<!-- shown even with gaps, so it says how many courses it covers -->
 				<RankBoard
@@ -161,9 +204,49 @@
 					compact
 					valueSuffix={courses}
 					selected={filters.values.architect}
-					onselect={(it) => filters.toggleArchitect(it.key)}
+					onselect={(it) => toList(filters.toggleArchitect(it.key))}
 				/>
 			</div>
 		{/if}
+	</section>
+
+	{#snippet search()}
+		<CourseFilters
+			{filters}
+			courses={data.courses}
+			{matches}
+			thisYear={data.thisYear}
+			onpick={pick}
+		/>
+	{/snippet}
+
+	<section aria-label="The map" class="mt-24 max-[780px]:mt-16">
+		<SectionHeader
+			wide
+			kicker="Section B — The map"
+			title="Where I’ve played"
+			aside="{played} courses in {listed([
+				...(states ? [`${states} ${states === 1 ? 'state' : 'states'}`] : []),
+				...countries.filter((c) => c !== 'United States')
+			])}."
+		/>
+		<div class="mb-6">{@render search()}</div>
+		<MapSpace />
+	</section>
+
+	<section
+		bind:this={list}
+		id="list"
+		aria-label="Every course"
+		class="mt-24 scroll-mt-6 max-[780px]:mt-16"
+	>
+		<SectionHeader wide kicker="Section C — The courses" title="Every course so far" />
+		{@render search()}
+		<CourseTable
+			{filters}
+			courses={data.courses}
+			{matches}
+			wishlist={wishlistIn(filters.values.place, data)}
+		/>
 	</section>
 </div>

@@ -21,7 +21,7 @@
 		<span class="u-caps font-mono text-[10px] tracking-[0.14em] text-ink-faint">{label}</span>
 	{/if}
 	<div
-		class="inline-flex overflow-hidden rounded-sm border border-border-strong"
+		class="inline-flex shrink-0 overflow-hidden rounded-sm border border-border-strong"
 		role="group"
 		aria-label={name || 'Toggle'}
 	>
@@ -31,7 +31,7 @@
 				onclick={() => (value = opt)}
 				aria-pressed={value === opt}
 				class="u-caps {tall
-					? 'min-h-9 max-[780px]:min-h-11'
+					? 'min-h-9 whitespace-nowrap max-[780px]:min-h-11'
 					: 'min-h-[32px]'} px-3 py-1 font-mono text-[11px] tracking-[0.06em] transition-colors duration-150 {i &&
 				options.length > 2
 					? 'border-l border-border-strong'

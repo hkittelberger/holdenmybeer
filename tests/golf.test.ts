@@ -693,10 +693,49 @@ describe("the chart, the boards and the address", () => {
   });
 
   test("filters survive a trip through the address; nonsense is dropped", () => {
-    const f = { ...NOTHING, q: "bear & co", place: "US-TX", architect: "Robert Trent Jones Sr.", from: 2015, to: 2019, view: "all" };
+    const f = { ...NOTHING, q: "bear & co", place: "US-TX", architect: "Robert Trent Jones Sr.", from: 2015, to: 2019, badge: "us-open", view: "all", sort: "oldest", page: 3 };
     assert.deepEqual(readFilters(new URLSearchParams(writeFilters(f))), f);
     assert.equal(writeFilters(NOTHING), "");
-    assert.deepEqual(readFilters(new URLSearchParams("place=ZZ&from=x&to=99&view=hm&other=1")), NOTHING);
+    assert.deepEqual(readFilters(new URLSearchParams("place=ZZ&from=x&to=99&view=hm&other=1&badge=toString&page=-2&sort=up")), NOTHING);
     assert.equal(readFilters(new URLSearchParams("from=2020&to=2016")).from, 2016);
+  });
+});
+
+const { fits, byDate, chipsOf, wishlistIn } = await import(`${lib}filters.ts`);
+const { badgesOf } = await import(`${lib}badges.ts`);
+
+describe("the table", () => {
+  const c = (over = {}) => ({ slug: "a", name: "Memorial Park", formerNames: ["Old Muny"], city: "Houston", region: "TX", country: "US", year: 2016, month: null, architects: ["Tom Doak"],
+    usOpenYears: [], pgaTourSite: true, collegeHome: null, closed: false, top10: null, ranks: [], ...over });
+
+  test("search looks at the name, old names, city, state and architect; every filter has to fit", () => {
+    for (const q of ["", " memorial  PARK ", "muny", "houston", "tx", "texas doak"]) assert.ok(fits(c(), { ...NOTHING, q }), q);
+    assert.ok(!fits(c(), { ...NOTHING, q: "memorial ohio" }));
+    assert.ok(fits(c(), { ...NOTHING, q: "park", place: "US-TX", architect: "Tom Doak", from: 2016, to: 2016, badge: "pga-tour" }));
+    for (const no of [{ place: "US-OH" }, { architect: "Doak" }, { from: 2017 }, { to: 2015 }, { badge: "closed" }]) assert.ok(!fits(c(), { ...NOTHING, ...no }));
+  });
+
+  test("order, chips and badges", () => {
+    const list = [c({ name: "B", month: 5 }), c({ name: "A" }), c({ name: "C", month: 5 }), c({ name: "D", year: 2015, month: 12 })];
+    const names = (x: { name: string }[]) => x.map((y) => y.name).join("");
+    assert.deepEqual([names(byDate(list, false)), names(byDate(list, true))], ["BCAD", "DABC"]);
+    assert.deepEqual(chipsOf({ ...NOTHING, q: " x ", place: "FR", from: 2015, to: 2015, badge: "us" }).map((x: { text: string }) => x.text), ["“x”", "France", "2015", "US Top 100"]);
+    const b = badgesOf(c({ ranks: [{ list: "public", now: 10, best: 9 }, { list: "overall", now: null, best: 80 }], usOpenYears: [1999, 2005], pgaTourSite: false, closed: true }));
+    assert.deepEqual(b.map((x: { text: string; rank?: string }) => x.text + (x.rank ?? "")), ["Public#10", "Former US Top 100", "US Open 1999, 2005", "Closed"]);
+  });
+
+  test("a place's wishlist: my picks, then the unplayed Top 100, once each", () => {
+    const golf = { picks: [{ name: "Bandon Dunes Golf Course", city: "", region: "OR", country: "US" }], top100: { edition: "", courses: [
+      { rank: 1, name: "Bandon Dunes", city: "", region: "OR", slug: null }, { rank: 2, name: "Pacific Dunes", city: "", region: "OR", slug: null }, { rank: 3, name: "Played", city: "", region: "OR", slug: "p" }] } };
+    assert.deepEqual(wishlistIn("US-OR", golf), ["Bandon Dunes Golf Course", "Pacific Dunes"]);
+    assert.deepEqual(wishlistIn("FR", golf), []);
+  });
+
+  test("a half-made top 10 stays on the server", async () => {
+    await importCourses(db, new Map(Array.from({ length: 10 }, (_, i) => [`${i}`, course({ name: `Course ${i}` })])));
+    await db.query("update golf_courses set top10_rank = id where id < 10");
+    assert.ok((await load()).courses.every((x: { top10: null }) => x.top10 === null));
+    await db.query("update golf_courses set top10_rank = 10 where id = 10");
+    assert.equal((await load()).courses.filter((x: { top10: number }) => x.top10).length, 10);
   });
 });

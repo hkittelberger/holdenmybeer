@@ -8,7 +8,8 @@
 		lo = $bindable(min),
 		hi = $bindable(max),
 		format = (n: number) => String(n),
-		label
+		label,
+		roomy = false
 	}: {
 		min: number;
 		max: number;
@@ -17,6 +18,8 @@
 		hi?: number;
 		format?: (n: number) => string;
 		label: string;
+		/** lines the track up with a select beside it */
+		roomy?: boolean;
 	} = $props();
 
 	let track = $state<HTMLDivElement>();
@@ -96,7 +99,7 @@
 		bind:this={track}
 		onpointerdown={trackDown}
 		role="presentation"
-		class="relative mt-2 h-1 cursor-pointer rounded-full bg-border-disabled"
+		class="relative {roomy ? 'mt-6' : 'mt-2'} h-1 cursor-pointer rounded-full bg-border-disabled"
 	>
 		<div
 			class="absolute h-full rounded-full bg-copper"

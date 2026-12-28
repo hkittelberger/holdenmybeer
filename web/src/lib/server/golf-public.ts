@@ -3,6 +3,7 @@
  * it sends: the exact day, the private note and `location_source` must never
  * reach the browser, so don't select them here (tests/golf.test.ts checks).
  */
+import { TOP } from '../golf/highlights.ts';
 import type { PublicCourse, PublicGolf, PublicList, PublicPick } from '../golf/public.ts';
 import type { List } from '../golf/rankings.ts';
 
@@ -69,10 +70,13 @@ export async function loadPublicGolf(query: Query, now = new Date()): Promise<Pu
 		on.best = Math.min(on.best, r.rank);
 		if (r.newest) on.now = r.rank;
 	}
+	// a half-made top 10 stays private
+	const ranked = (row.courses ?? []).filter((c) => c.top10).length === TOP;
 	const first = (row.courses ?? []).filter((c) => c.first);
 	return {
 		courses: (row.courses ?? []).map(({ first: _, ...c }) => ({
 			...c,
+			top10: ranked ? c.top10 : null,
 			ranks: ranks.get(c.slug) ?? []
 		})),
 		latest: first.length === 1 ? first[0].slug : null,

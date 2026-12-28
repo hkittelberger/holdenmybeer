@@ -18,6 +18,7 @@ export interface PublicCourse extends Region {
 	pgaTourSite: boolean;
 	collegeHome: string | null;
 	closed: boolean;
+	/** null for every course until all ten are picked */
 	top10: number | null;
 	/** its place on each list: now (null when it has dropped off), and its best */
 	ranks: { list: List; now: number | null; best: number }[];
