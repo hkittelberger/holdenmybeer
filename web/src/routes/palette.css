@@ -91,6 +91,12 @@
 	--color-rough: oklch(from var(--role-second) 0.91 0.047 calc(h - 15));
 	--color-fairway: oklch(from var(--role-second) 0.84 0.064 calc(h - 7));
 	--color-bunker: var(--role-page); /* also a state's hover fill */
+	--color-tree-light: color-mix(in oklab, var(--role-second) 39%, var(--color-fairway));
+	--color-tree-mid: color-mix(
+		in oklab,
+		var(--role-second) 64%,
+		var(--color-fairway)
+	); /* the darkest is mark */
 
 	/* Shadows and the album / artist popups. Neutral on purpose: a popup is
 	   tinted by its album cover, not by the palette. */

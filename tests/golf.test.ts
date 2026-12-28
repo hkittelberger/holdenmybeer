@@ -606,3 +606,77 @@ describe("top 10, milestones and wishlist", () => {
     assert.deepEqual([none.courses, none.year, none.inYear], [0, null, 0]);
   });
 });
+
+const pub: string = "../web/src/lib/server/golf-public.ts";
+const { loadPublicGolf } = await import(pub);
+const load = (now?: Date) => loadPublicGolf(async (text: string) => (await db.query(text)).rows, now);
+
+describe("the public page's data", () => {
+  test("never holds the exact day, the note, where the pin came from, or any new column", async () => {
+    await importCourses(db, new Map([["a", course({ played_month: 6, played_day: 23, private_note: "SECRET-NOTE", location_source: "my_maps", osm_type: null, osm_id: null })]]));
+    await db.query("update golf_courses set photo_key = 'SECRET-PHOTO'");
+    const sent = await load();
+    assert.deepEqual(Object.keys(sent).sort(), ["courses", "latest", "milestones", "picks", "thisYear", "top100"]);
+    assert.deepEqual(Object.keys(sent.courses[0]).sort(), [
+      "architects", "city", "closed", "collegeHome", "country", "formerNames", "month", "name", "pgaTourSite", "ranks", "region", "slug", "top10", "usOpenYears", "year"]);
+    const text = JSON.stringify({ ...sent, thisYear: 0 });
+    for (const secret of ["SECRET", "my_maps", "23", "43.2", "-88.4"]) assert.ok(!text.includes(secret), secret);
+  });
+
+  test("the latest course: by date, never by guessing, and the order doesn't give away the day", async () => {
+    assert.deepEqual([(await load()).courses, (await load()).latest], [[], null]);
+    await importCourses(db, new Map([["a", course({ name: "Alpha", played_year: 2026 })], ["b", course({ name: "Beta", played_year: 2026 })]]));
+    assert.equal((await load()).latest, null, "both only say 2026");
+    await db.query("update golf_courses set played_month = 5, played_day = case name when 'Beta' then 20 else 3 end");
+    const sent = await load();
+    assert.equal(sent.latest, "beta");
+    assert.deepEqual(sent.courses.map((c: { name: string }) => c.name), ["Alpha", "Beta"], "by name within a month");
+  });
+
+  test("rank now, best rank and the newest public list", async () => {
+    await importCourses(db, new Map([["a", course({ name: "Alpha" })], ["b", course({ name: "Beta" })]]));
+    await db.query("insert into golf_ranking_editions (list, edition, start_year) values ('public', '2023-24', 2023), ('public', '2025-26', 2025)");
+    await db.query("insert into golf_ranking_entries (edition_id, rank, name, course_id) values (1, 9, 'Alpha', 1), (1, 80, 'Beta', 2), (2, 12, 'Alpha', 1), (2, 13, 'Other', null)");
+    const sent = await load();
+    assert.deepEqual(sent.courses.map((c: { ranks: unknown }) => c.ranks), [[{ list: "public", now: 12, best: 9 }], [{ list: "public", now: null, best: 80 }]]);
+    assert.equal(sent.top100.edition, "2025-26");
+    assert.deepEqual(sent.top100.courses.map((c: { slug: string | null }) => c.slug), ["alpha", null]);
+  });
+});
+
+const lib = "../web/src/lib/golf/";
+const { placeOf, roll } = await import(`${lib}hole-path.ts`);
+const { DESKTOP, PHONE } = await import(`${lib}hole-points.ts`);
+const { pace, listed, isState } = await import(`${lib}public.ts`);
+const holeScript: string = "../web/scripts/hole-points.mjs";
+const { trace, along, lineOf } = await import(holeScript);
+
+describe("the hole", () => {
+  test("the saved points follow the real line in both drawings, for every course", () => {
+    for (const [file, points] of [["HoleDesktop.svelte", DESKTOP], ["HolePhone.svelte", PHONE]]) {
+      const traced = trace(lineOf(file));
+      for (let n = 0; n <= 500; n++) {
+        const [x, y] = along(traced, n / 500);
+        const p = placeOf(points, n);
+        assert.ok(Math.hypot(p.x - x, p.y - y) < 0.25, `${file} at ${n}`);
+      }
+    }
+  });
+
+  test("at 500 the ball is in the hole, and it stays there", () => {
+    const pin = placeOf(DESKTOP, 500);
+    assert.ok(Math.hypot(pin.x - 937, pin.y - 151.1) < 0.2);
+    assert.deepEqual(placeOf(DESKTOP, 501), pin);
+    assert.match(roll(DESKTOP, 209, "x"), /100%\{transform:translate\(0\.0px,0\.0px\)\}/);
+  });
+
+  test("the words around it", () => {
+    const years = [2012, ...Array(208).fill(2020)];
+    assert.equal(pace(years, 2026), "At this pace, 500 comes in 2045");
+    assert.equal(pace([2026], 2026), "At this pace, 500 comes in 2525");
+    assert.equal(pace(Array.from({ length: 501 }, (_, i) => 2000 + Math.floor(i / 20)), 2026), "500 came in 2024");
+    assert.equal(pace([], 2026), "");
+    assert.deepEqual([listed(["A"]), listed(["A", "B"]), listed(["A", "B", "C", "D"])], ["A", "A and B", "A, B and 2 more"]);
+    assert.ok(!isState({ region: "DC", country: "US" }) && !isState({ region: "CA", country: "CA" }));
+  });
+});
