@@ -6,7 +6,7 @@ const ROUTES: { path: string; changefreq: string; priority: string }[] = [
 	{ path: '/', changefreq: 'monthly', priority: '1.0' },
 	{ path: '/music', changefreq: 'weekly', priority: '0.9' },
 	{ path: '/music/stats', changefreq: 'daily', priority: '0.8' },
-	{ path: '/courses', changefreq: 'yearly', priority: '0.3' },
+	{ path: '/courses', changefreq: 'weekly', priority: '0.8' },
 	{ path: '/design', changefreq: 'yearly', priority: '0.3' },
 	{ path: '/photos', changefreq: 'yearly', priority: '0.3' }
 ];

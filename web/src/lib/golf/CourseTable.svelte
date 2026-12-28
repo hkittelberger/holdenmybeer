@@ -186,7 +186,7 @@
 				<tr
 					id="course-{c.slug}"
 					onclick={() => choose(c)}
-					class="row cursor-pointer transition-colors duration-150 max-[780px]:grid max-[780px]:grid-cols-[2.25rem_minmax(0,1fr)_auto] max-[780px]:py-2.5 max-[780px]:pr-2.5 max-[780px]:pl-3 min-[780px]:h-14 {on
+					class="row cursor-pointer transition-colors duration-150 max-[780px]:grid max-[780px]:grid-cols-[2.25rem_minmax(0,1fr)_auto] max-[780px]:py-2.5 max-[780px]:pr-2.5 max-[780px]:pl-3 min-[780px]:h-16 min-[1180px]:h-14 {on
 						? 'bg-rowactive'
 						: 'even:not-hover:bg-zebra hover:bg-rowhover'} {c.top10
 						? 'max-[780px]:shadow-[inset_3px_0_0_var(--color-copper)] min-[780px]:[&>td:first-child]:shadow-[inset_3px_0_0_var(--color-copper)]'

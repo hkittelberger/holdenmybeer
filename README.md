@@ -136,7 +136,8 @@ First-time / new machine: `npx wrangler login`. Secrets:
 
 | Route | What |
 |---|---|
-| `/` `/courses` `/design` `/photos` | placeholders |
+| `/` `/design` `/photos` | placeholders |
+| `/courses` | **Golf courses** — the goal as a golf hole, courses per year, by state and architect, searchable table, wishlist. See [Golf courses](#golf-courses) |
 | `/music` | **Album ranking / catalogue** — Top-5 carousel, sortable/filterable table, per-album detail popup (badges, track-time breakdown, review) |
 | `/music/stats` | **Listening stats** — minutes by year, top artists/albums/songs, listening heatmap, discovery-rate chart, per-year playlist; artist detail modal |
 | `/admin` | the start of both admin areas: golf and music |
@@ -343,7 +344,20 @@ Reads are in `web/src/lib/server/album-detail.ts`, writes in `reviews.ts`.
 ### Golf courses
 
 Tables: `migrations/018_golf.sql` and `019_golf_admin.sql`, which only add.
-The admin pages use them; the public page comes next.
+
+**The public page** is `/courses`. One query loads everything
+(`web/src/lib/server/golf-public.ts`) and the browser filters it. Every number
+is worked out from the tables, so a course added in admin shows up on reload.
+
+- The day played, the private note and `location_source` must never reach the
+  browser. The query names each field it sends, and `npm run test:golf` checks it.
+- One `Filters` object (`web/src/lib/golf/filters.svelte.ts`) drives the search
+  bars, chart, boards and table, and is kept in the address. The page makes it;
+  never put one in a module, where the server would share it between visitors.
+- The top 10 shows "Still being picked" until all ten places are filled.
+- The hole is drawn in `HoleDesktop.svelte` and `HolePhone.svelte`. After changing
+  its line, run `node scripts/hole-points.mjs` in `web/`.
+- The map is still to come: `MapSpace.svelte` holds its place.
 
 **The admin pages.** `/admin` is the start for golf and music.
 
@@ -356,8 +370,7 @@ The admin pages use them; the public page comes next.
 | `/admin/golf/wishlist` | my own picks |
 | `/admin/golf/rankings` | Golf Digest's lists, and positions for the unplayed courses on them |
 
-The day played and the private note must never reach a public page:
-`web/src/lib/server/golf-*.ts` is for admin only.
+Apart from `golf-public.ts`, `web/src/lib/server/golf-*.ts` is for admin only.
 
 **Entering a new ranking.** Golf Digest makes a new list about every two years,
 and `/admin` says when one is due.
