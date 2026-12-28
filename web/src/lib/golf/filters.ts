@@ -127,12 +127,17 @@ export function chipsOf(v: FilterValues): { text: string; without: Partial<Filte
 }
 
 /** What I still want to play in one place: my picks first, then the Top 100. */
-export function wishlistIn(place: string, golf: Pick<PublicGolf, 'picks' | 'top100'>): string[] {
-	const picks = golf.picks.filter((p) => regionKey(p) === place).map((p) => p.name);
-	const known = new Set(picks.map(nameKey));
+export function wishlistIn(
+	place: string,
+	golf: Pick<PublicGolf, 'picks' | 'top100'>
+): { name: string; rank: number | null }[] {
+	const picks = golf.picks
+		.filter((p) => regionKey(p) === place)
+		.map(({ name }) => ({ name, rank: null }));
+	const known = new Set(picks.map((p) => nameKey(p.name)));
 	const ranked = (golf.top100?.courses ?? [])
 		.filter((c) => !c.slug && regionKey({ region: c.region, country: 'US' }) === place)
-		.map((c) => c.name)
-		.filter((name) => !known.has(nameKey(name)));
+		.filter((c) => !known.has(nameKey(c.name)))
+		.map(({ name, rank }) => ({ name, rank }));
 	return [...picks, ...ranked];
 }

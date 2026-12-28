@@ -7,6 +7,15 @@ import {
 	type FilterValues
 } from './filters.ts';
 
+/** What is open on the map. One thing at a time. */
+export type Opened =
+	/** one course */
+	| { kind: 'course'; slug: string }
+	/** a clubhouse with several courses, by the slug of its first one */
+	| { kind: 'site'; slug: string }
+	/** a state without courses, and where it was clicked */
+	| { kind: 'unplayed'; place: string; lng: number; lat: number };
+
 /**
  * The one filter state of /courses: the search bars, the panels, the chart, the
  * boards, the table and the map all read it. The page makes one and hands it
@@ -14,23 +23,31 @@ import {
  */
 export class Filters {
 	values = $state<FilterValues>({ ...NOTHING });
-	/** the chosen course's slug. Any filter change lets go of it */
-	selected = $state<string | null>(null);
+	/** the course or state chosen on the map or in the table. Any filter change lets go of it */
+	opened = $state<Opened | null>(null);
 
 	constructor(params: URLSearchParams) {
 		this.read(params);
 	}
 	read(params: URLSearchParams) {
 		this.values = readFilters(params);
-		this.selected = null;
+		this.opened = null;
 	}
 	set(change: Partial<FilterValues>) {
 		Object.assign(this.values, { page: 1 }, change);
-		this.selected = null;
+		this.opened = null;
 	}
 	/** Back to the view that was there before filtering. */
 	clear() {
 		this.set(NO_FILTER);
+	}
+
+	/** the chosen course's slug */
+	get selected(): string | null {
+		return this.opened?.kind === 'course' ? this.opened.slug : null;
+	}
+	set selected(slug: string | null) {
+		this.opened = slug === null ? null : { kind: 'course', slug };
 	}
 
 	/** what goes in the address */

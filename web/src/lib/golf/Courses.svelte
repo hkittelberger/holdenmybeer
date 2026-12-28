@@ -227,7 +227,7 @@
 			: ''}
 	/>
 	{#if played}<div class="mb-6">{@render search()}</div>{/if}
-	<CourseMap courses={data.courses} {matches} />
+	<CourseMap {filters} {data} {matches} />
 </section>
 
 <section

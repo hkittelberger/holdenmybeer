@@ -21,7 +21,7 @@
 		/** the ones that fit, in the chosen order */
 		matches: PublicCourse[];
 		/** what is on the wishlist in the chosen place */
-		wishlist: string[];
+		wishlist: { name: string }[];
 	} = $props();
 
 	const top = $derived(
@@ -125,9 +125,10 @@
 		'Not yet played',
 		regionName(fromRegionKey(filters.values.place)),
 		wishlist.length
-			? `On my wishlist: ${wishlist.slice(0, 5).join(', ')}${
-					wishlist.length > 5 ? ` and ${wishlist.length - 5} more` : ''
-				}.`
+			? `On my wishlist: ${wishlist
+					.slice(0, 5)
+					.map((w) => w.name)
+					.join(', ')}${wishlist.length > 5 ? ` and ${wishlist.length - 5} more` : ''}.`
 			: 'Nothing on the wishlist here.',
 		'Clear all',
 		() => filters.clear()

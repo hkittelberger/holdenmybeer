@@ -727,7 +727,7 @@ describe("the table", () => {
   test("a place's wishlist: my picks, then the unplayed Top 100, once each", () => {
     const golf = { picks: [{ name: "Bandon Dunes Golf Course", city: "", region: "OR", country: "US" }], top100: { edition: "", courses: [
       { rank: 1, name: "Bandon Dunes", city: "", region: "OR", slug: null }, { rank: 2, name: "Pacific Dunes", city: "", region: "OR", slug: null }, { rank: 3, name: "Played", city: "", region: "OR", slug: "p" }] } };
-    assert.deepEqual(wishlistIn("US-OR", golf), ["Bandon Dunes Golf Course", "Pacific Dunes"]);
+    assert.deepEqual(wishlistIn("US-OR", golf), [{ name: "Bandon Dunes Golf Course", rank: null }, { name: "Pacific Dunes", rank: 2 }]);
     assert.deepEqual(wishlistIn("FR", golf), []);
   });
 
@@ -737,5 +737,53 @@ describe("the table", () => {
     assert.ok((await load()).courses.every((x: { top10: null }) => x.top10 === null));
     await db.query("update golf_courses set top10_rank = 10 where id = 10");
     assert.equal((await load()).courses.filter((x: { top10: number }) => x.top10).length, 10);
+  });
+});
+
+const pins = await import(`${lib}pins.ts`);
+
+describe("the map's pins", () => {
+  const at = (slug: string, lng: number, lat: number, top10: number | null = null) => ({ slug, name: slug, lng, lat, top10 });
+  const lay = (courses: object[], zoom: number, phone = false, selected: string | null = null) => pins.layoutPins(pins.sitesOf(courses), zoom, phone, selected);
+  type P = { key: string; kind: string; courses: { slug: string }[]; x: number; y: number; hit: number; size: number; top: number | null };
+  // The Country Club and Robert Lynch are 3px apart at the closest zoom; Desert Mountain half a pixel
+  const close = [at("a", -71.15, 42.31), at("b", -71.158, 42.311), at("c", -111.86, 33.83), at("d", -111.8605, 33.8305), at("e", -111.865, 33.835), at("f", -111.83, 33.84)];
+
+  test("the flat world and back; fitting a box", () => {
+    const [lng, lat] = pins.toLngLat(pins.toWorld(-95.4, 37.7));
+    assert.ok(Math.abs(lng + 95.4) < 1e-9 && Math.abs(lat - 37.7) < 1e-9);
+    const { zoom, center } = pins.fit([0.2, 0.3, 0.3, 0.35], 1136, 640);
+    assert.ok(Math.abs(0.1 * pins.worldSize(zoom) - 1136 * 0.74) < 0.01);
+    assert.ok(Math.abs(center.x - 0.25) < 1e-9);
+    assert.equal(pins.fit([0.2, 0.3, 0.2, 0.3], 1136, 640).zoom, 8, "one place");
+  });
+
+  test("neighbours join, a clubhouse stays one pin, and no course is lost or repeated", () => {
+    const courses = [at("a", -95, 30), at("b", -95.1, 30), at("c", -80, 40), at("d", -80, 40)];
+    const out: P[] = lay(courses, 3.6);
+    assert.deepEqual(out.map((p) => [p.kind, p.courses.length]), [["group", 2], ["played", 2]]);
+    assert.ok(pins.isShared(out[1]) && !pins.isShared(out[0]));
+    for (const zoom of [1.8, 3, 4.5, 6.2, 8]) assert.deepEqual(lay(courses, zoom).flatMap((p: P) => p.courses.map((c) => c.slug)).sort(), ["a", "b", "c", "d"]);
+  });
+
+  test("a top 10 course never joins an ordinary group, only another top 10 one", () => {
+    const out: P[] = lay([at("a", -95, 30), at("b", -95.1, 30), at("c", -95.05, 30, 4), at("d", -95.06, 30.01, 2)], 3.6);
+    assert.deepEqual(out.map((p) => [p.kind, p.top, p.courses.map((c) => c.slug).sort().join("")]).sort(), [["group", null, "ab"], ["group", 2, "cd"]]);
+    assert.ok(Math.hypot(out[0].x - out[1].x, out[0].y - out[1].y) > 20, "and they don't cover each other");
+  });
+
+  test("at the closest zoom every place has its own pin that can be clicked", () => {
+    for (const phone of [false, true]) {
+      const out: P[] = lay(close, 8, phone);
+      assert.equal(out.length, 6);
+      for (const p of out) for (const o of out) if (p !== o) assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= (phone ? 25.5 : 14.5), `${p.key} ${o.key}`);
+    }
+  });
+
+  test("the chosen course leaves its group and stays exactly in place", () => {
+    const out: P[] = lay(close, 3.6, false, "a");
+    const { x, y } = pins.toWorld(-71.15, 42.31), a = out.find((p) => p.key === "a")!;
+    assert.deepEqual([a.kind, a.size, a.courses.length], ["played", 15, 1]);
+    assert.ok(Math.abs(a.x - x * pins.worldSize(3.6)) < 1e-6 && Math.abs(a.y - y * pins.worldSize(3.6)) < 1e-6);
   });
 });

@@ -359,6 +359,8 @@ is worked out from the tables, so a course added in admin shows up on reload.
   its line, run `node scripts/hole-points.mjs` in `web/`.
 - The map is `CourseMap.svelte` (MapLibre 6, no tile server). It loads itself when
   it is 600px from the screen. `load-map.ts` is the one place MapLibre is loaded.
+  `pins.ts` decides which pins join into a group. At the closest zoom nothing
+  groups, because some clubs are closer together than a pin is wide.
 - The map's shapes are in `web/static/map/v1/` and browsers keep them for a year
   (`web/_headers`). To change one, make a new folder and point `MAP_DATA` at it.
 
