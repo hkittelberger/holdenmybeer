@@ -3,7 +3,7 @@
 	import Seo from '$lib/components/Seo.svelte';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 </script>
 
 <Seo title="Admin" description="Private curator tools." path="/music/admin" noindex />
@@ -13,6 +13,7 @@
 		<h1 class="u-caps font-mono text-[11px] tracking-[0.16em] text-ink-faint">Admin</h1>
 		<p class="mt-1 text-sm text-ink-muted">Enter the shared password.</p>
 		<form method="POST" action="?/login" use:enhance class="mt-4 space-y-3">
+			<input type="hidden" name="next" value={data.next} />
 			<input
 				name="password"
 				type="password"

@@ -13,7 +13,10 @@
   minutes, top artists / albums / songs, a listening heatmap, a
   new-vs-repeat discovery chart, and the year's public playlist. Artist
   detail opens a modal with monthly trends and rated albums.
-- Courses, Design, Photos: placeholder routes, not yet built.
+- [Golf courses](https://holdenmybeer.me/courses): every golf course played, on
+  the way to 500. Totals, courses per year, by state and by architect, a
+  searchable table with Golf Digest rank badges, and a wishlist.
+- Design, Photos: placeholder routes, not yet built.
 
 ## Notes
 

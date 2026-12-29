@@ -5,8 +5,16 @@
 		name,
 		src = null,
 		size = 40,
-		round = true
-	}: { name: string; src?: string | null; size?: number; round?: boolean } = $props();
+		round = true,
+		plain = false
+	}: {
+		name: string;
+		src?: string | null;
+		size?: number;
+		round?: boolean;
+		/** the page's ink instead of a colour of its own */
+		plain?: boolean;
+	} = $props();
 
 	const initials = $derived(
 		name
@@ -35,7 +43,9 @@
 			? 'rounded-full'
 			: 'rounded-[2px]'}"
 		style="width:{size}px;height:{size}px;font-size:{size * 0.34}px;
-			background:linear-gradient(140deg, hsl({hue} 22% 30%), hsl({(hue + 40) % 360} 24% 22%))"
+			background:{plain
+			? 'var(--color-ink)'
+			: `linear-gradient(140deg, hsl(${hue} 22% 30%), hsl(${(hue + 40) % 360} 24% 22%))`}"
 	>
 		{initials}
 	</span>

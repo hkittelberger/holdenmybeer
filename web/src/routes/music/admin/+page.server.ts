@@ -1,11 +1,24 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { COOKIE_NAME, COOKIE_PATH, mintToken, passwordOk, tokenValid } from '$lib/server/auth';
+import {
+	COOKIE_NAME,
+	clearLogin,
+	mintToken,
+	passwordOk,
+	safeNext,
+	saveLogin,
+	tokenValid,
+	widenLogin
+} from '$lib/server/auth';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ cookies }) => {
-	// Already unlocked? The gate has nothing to show — go straight to the tools.
-	if (await tokenValid(cookies.get(COOKIE_NAME))) throw redirect(303, '/music/admin/edit');
-	return { unlocked: false };
+export const load: PageServerLoad = async ({ cookies, url }) => {
+	const next = safeNext(url.searchParams.get('next'));
+	// Already unlocked? The gate has nothing to show — go straight on.
+	if (await tokenValid(cookies.get(COOKIE_NAME))) {
+		widenLogin(cookies);
+		throw redirect(303, next);
+	}
+	return { next };
 };
 
 /**
@@ -54,20 +67,12 @@ export const actions: Actions = {
 
 		attempts.delete(ip);
 		const token = await mintToken();
-		cookies.set(token.name, token.value, {
-			path: COOKIE_PATH,
-			httpOnly: true,
-			secure: true,
-			sameSite: 'lax',
-			maxAge: token.maxAge
-		});
-		throw redirect(303, '/music/admin');
+		saveLogin(cookies, token.value, token.maxAge);
+		throw redirect(303, safeNext(String(form.get('next') ?? '')));
 	},
 
 	logout: async ({ cookies }) => {
-		cookies.delete(COOKIE_NAME, { path: COOKIE_PATH });
-		// logins from before the cookie covered all of /music
-		cookies.delete(COOKIE_NAME, { path: '/music/admin' });
+		clearLogin(cookies);
 		throw redirect(303, '/music/admin');
 	}
 };

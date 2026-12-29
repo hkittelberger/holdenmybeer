@@ -6,12 +6,15 @@
 		title,
 		aside = '',
 		asideMono = false,
+		wide = false,
 		action
 	}: {
 		kicker: string;
 		title: string;
 		aside?: string;
 		asideMono?: boolean;
+		/** lets a long title stay on one line */
+		wide?: boolean;
 		/** optional control rendered top-right, above the full-width rule */
 		action?: Snippet;
 	} = $props();
@@ -22,7 +25,9 @@
 		<div class="min-w-0">
 			<p class="u-caps font-mono text-[12px] tracking-[0.16em] text-ink-faint">{kicker}</p>
 			<h2
-				class="u-caps mt-2 max-w-[15ch] font-display text-[clamp(30px,4.6vw,48px)] leading-[0.98] font-bold text-balance text-ink"
+				class="u-caps mt-2 {wide
+					? ''
+					: 'max-w-[15ch]'} font-display text-[clamp(30px,4.6vw,48px)] leading-[0.98] font-bold text-balance text-ink"
 				style="font-variation-settings:'wdth' 118"
 			>
 				{title}

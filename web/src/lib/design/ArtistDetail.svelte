@@ -53,7 +53,7 @@
 		years
 			.slice()
 			.sort((a, b) => a - b)
-			.map((y) => ({ year: y, minutes: data?.byYear.find((r) => r.year === y)?.minutes ?? 0 }))
+			.map((y) => ({ year: y, value: data?.byYear.find((r) => r.year === y)?.minutes ?? 0 }))
 	);
 
 	$effect(() => {

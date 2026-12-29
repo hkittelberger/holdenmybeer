@@ -136,9 +136,13 @@ First-time / new machine: `npx wrangler login`. Secrets:
 
 | Route | What |
 |---|---|
-| `/` `/courses` `/design` `/photos` | placeholders |
+| `/` `/design` `/photos` | placeholders |
+| `/courses` | **Golf courses** — the goal as a golf hole, courses per year, by state and architect, searchable table, wishlist. See [Golf courses](#golf-courses) |
 | `/music` | **Album ranking / catalogue** — Top-5 carousel, sortable/filterable table, per-album detail popup (badges, track-time breakdown, review) |
 | `/music/stats` | **Listening stats** — minutes by year, top artists/albums/songs, listening heatmap, discovery-rate chart, per-year playlist; artist detail modal |
+| `/admin` | the start of both admin areas: golf and music |
+| `/admin/golf/…` | golf tools, see [Golf courses](#golf-courses) |
+| `/golf-photos/<key>` | course photos and aerial views from R2 |
 | `/music/admin` | password gate (shared password, HMAC-signed httpOnly cookie) |
 | `/music/admin/edit` | curator tools — add/edit a rating (Spotify search autofill), reorder the Top-5 carousel, set per-year playlist links + Spotify profile URL, review and merge songs, link album editions |
 
@@ -249,7 +253,12 @@ unused backup) · `settings`
 `year_playlists` `year_playlist_tracks` · rollups: `daily_minutes`
 `monthly_artist_minutes` `yearly_album_minutes` `monthly_discovery` · song
 merging: `songs` `song_reviews` (derived) `song_overrides`
-`edition_overrides` (your decisions).
+`edition_overrides` (your decisions) · golf: `golf_courses`
+`golf_architects` `golf_course_architects` (co-designers each get the credit)
+`golf_milestones` `golf_wishlist_picks` `golf_ranking_editions`
+`golf_ranking_entries` (each Golf Digest list as printed; current, best and
+former ranks are worked out from these) `golf_imports` (what the import last
+wrote) `golf_lookup_cache` (saved course searches).
 
 Counted-play rule everywhere: `source = 'live' OR ms_played >= 30000`.
 All time bucketing is **America/New_York**.
@@ -332,6 +341,107 @@ and clears top songs that were only on the other album.
 The database allows more than two albums in a package; the site shows two.
 Reads are in `web/src/lib/server/album-detail.ts`, writes in `reviews.ts`.
 
+### Golf courses
+
+Tables: `migrations/018_golf.sql` and `019_golf_admin.sql`, which only add.
+
+**The public page** is `/courses`. One query loads everything
+(`web/src/lib/server/golf-public.ts`) and the browser filters it. Every number
+is worked out from the tables, so a course added in admin shows up on reload.
+
+- The day played, the private note and `location_source` must never reach the
+  browser. The query names each field it sends, and `npm run test:golf` checks it.
+- One `Filters` object (`web/src/lib/golf/filters.svelte.ts`) drives the search
+  bars, chart, boards and table, and is kept in the address. The page makes it;
+  never put one in a module, where the server would share it between visitors.
+- The top 10 shows "Still being picked" until all ten places are filled.
+- The hole is drawn in `HoleDesktop.svelte` and `HolePhone.svelte`. After changing
+  its line, run `node scripts/hole-points.mjs` in `web/`.
+- The map is `CourseMap.svelte` (MapLibre 6, no tile server). It loads itself when
+  it is 600px from the screen. `load-map.ts` is the one place MapLibre is loaded.
+  `pins.ts` decides which pins join into a group. At the closest zoom nothing
+  groups, because some clubs are closer together than a pin is wide.
+- A pin, a table row and a search suggestion all call `filters.open()`. The map
+  zooms there and `CoursePopup.svelte` shows it: my photo, else the aerial, else
+  the state's outline. Pictures load only when their popup opens.
+- `YearPlayback.svelte` plays the years. It leaves the filters alone, and any
+  filter ends it. The wishlist's pins (`filters.wishlist`) are off by default;
+  courses without a position are left out, and `/admin/golf/rankings` counts them.
+- If the map can't load, `MapFailed.svelte` takes its place and rows open in the
+  list. "Try again" reloads the page when MapLibre itself didn't arrive, because
+  browsers remember a failed import.
+- `us.svg`, the shape shown while loading, comes from `web/scripts/state-shapes.mjs`.
+- The map's shapes are in `web/static/map/v1/` and browsers keep them for a year
+  (`web/_headers`). To change one, make a new folder and point `MAP_DATA` at it.
+
+**The admin pages.** `/admin` is the start for golf and music.
+
+| Page | What |
+|---|---|
+| `/admin/golf` | every course, with search and filters for a missing architect or photo |
+| `/admin/golf/add`, `/admin/golf/<id>` | one form: look a course up, or paste its coordinates when OpenStreetMap lacks it. The date is the first time I played it |
+| `/admin/golf/top-10` | drag or use the arrows. The public page needs all ten |
+| `/admin/golf/milestones` | which course was number 1, 50, 100 and 200 |
+| `/admin/golf/wishlist` | my own picks |
+| `/admin/golf/rankings` | Golf Digest's lists, and positions for the unplayed courses on them |
+
+Apart from `golf-public.ts`, `web/src/lib/server/golf-*.ts` is for admin only.
+
+**Entering a new ranking.** Golf Digest makes a new list about every two years,
+and `/admin` says when one is due.
+
+1. At `/admin/golf/rankings`, pick the list (Public or All courses) and check
+   the edition, such as `2027-28`.
+2. Paste the list: one course a line (`10. Erin Hills, Hartford, WI`), or the
+   text copied from Golf Digest's page. All 100 ranks have to be read.
+3. Press "Match to my courses", answer the unsure ones and save. "Played it?"
+   under "Not played yet" picks a match it missed.
+4. Press "Find positions" for the new courses, and paste coordinates for the
+   ones it can't find.
+
+Older editions are kept for the Best and Former badges, so don't delete them. A
+course added later takes its rank by itself when the match is certain.
+
+**Photos and aerials** are files in the R2 bucket `holdenmybeer-golf-photos`
+(`GOLF_PHOTOS` in `web/wrangler.jsonc`), served from `/golf-photos/<key>`. Every
+upload gets a new key, so they are cached for good. The browser shrinks a photo
+and strips its location and time, and the server refuses one that still has
+them. Aerials come from the USGS when a US course is saved or its pin moves.
+
+**Running it locally.** `web/.env` may point at the live database, so put a Neon
+branch's `DATABASE_URL` in front, which wins. Photos also need `npx wrangler login`
+and `GOLF_BUCKET=real`; without it uploads are refused, because the database
+would point at files the bucket doesn't have:
+
+```
+cd web
+DATABASE_URL=postgresql://… GOLF_BUCKET=real npm run dev
+```
+
+**The import.** My course list lives in `data/golf/` (git-ignored: the notes are
+private). `npm run golf:report` reads it and prints what it found, without a
+database. `npm run golf:import -- ep-some-branch-a1b2` writes it to that Neon
+branch; `.env` needs a connection string for it.
+
+| File in `data/golf/` | What |
+|---|---|
+| `courses.csv`, `my-map.kml` | the spreadsheet and the Google My Maps export |
+| `corrections.json` | my decisions, by the name exactly as the CSV has it: names, cities, old names, shared clubhouses |
+| `positions.csv` | coordinates pasted from Google Maps; these win |
+| `architects.csv` | who designed what, with sources. A row with something in "To do" is skipped; clear the cell and import again |
+| `osm-cache.json`, `check-map.kml` | written by the script: saved OpenStreetMap answers, and every pin to look at in My Maps |
+
+It can be run again at any time. It only changes values nobody has edited since
+the last import, and a course deleted on the site stays deleted.
+
+**The lookup.** `searchCourses()` in `web/src/lib/server/course-lookup.ts` finds a
+course by name with OpenStreetMap's Nominatim. Its rules: one request a second,
+answers saved (`golf_lookup_cache`), and "© OpenStreetMap contributors" shown
+wherever the results are. Another service can replace it by changing that file.
+
+`npm run test:golf` tests the import, the lookup, saving, photos and rankings on
+the local Docker Postgres.
+
 ### Keeping metadata fresh
 
 The hourly logger already fills `tracks` / `albums` / `artists` /
@@ -358,6 +468,7 @@ Run from the repo root; each reads `.env`.
 | `npm run metadata:resolve` | manual version of the hourly drip — backfill `artists`/`albums`/`tracks` from the Spotify API, most-played first, rate-limited & resumable. `-- --limit N` caps it. Then `npm run rollups`. (`-- --batch` needs Spotify Extended Access, which is org-only — it 403s here.) |
 | `npm run colors:extract` | pull the 2-colour accent pair from each album cover (gradient sleeves, album-popup tint). No Spotify API, resumable. Run after new albums appear. |
 | `node --experimental-strip-types --env-file=.env scripts/backfill-primary-live.ts` | copy live rows from `DATABASE_URL_CRON` into `DATABASE_URL` (cutover helper; idempotent) |
+| `npm run golf:report` / `golf:import` | check or import my golf courses, see [Golf courses](#golf-courses) |
 | `npm run rollups` | rebuild all four rollup tables — run after any bulk metadata/plays change |
 
 ---

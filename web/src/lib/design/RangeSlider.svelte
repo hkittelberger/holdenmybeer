@@ -8,7 +8,8 @@
 		lo = $bindable(min),
 		hi = $bindable(max),
 		format = (n: number) => String(n),
-		label
+		label,
+		roomy = false
 	}: {
 		min: number;
 		max: number;
@@ -17,10 +18,13 @@
 		hi?: number;
 		format?: (n: number) => string;
 		label: string;
+		/** lines the track up with a select beside it */
+		roomy?: boolean;
 	} = $props();
 
 	let track = $state<HTMLDivElement>();
-	let drag = $state<'lo' | 'hi' | null>(null);
+	let drag = $state<'lo' | 'hi' | 'either' | null>(null);
+	let grabbed = 0; // how far from the handle's centre it was picked up
 
 	const pct = (v: number) => ((v - min) / (max - min)) * 100;
 	const clampStep = (v: number) => {
@@ -34,13 +38,24 @@
 		return clampStep(min + ((clientX - r.left) / r.width) * (max - min));
 	}
 
-	function pointerDown(which: 'lo' | 'hi', e: PointerEvent) {
+	// The touch areas overlap when the handles are close, so take the nearer one.
+	// When both sit on one value, the way the pointer moves decides.
+	function pointerDown(e: PointerEvent) {
+		if (!track) return;
+		e.stopPropagation(); // picking a handle up is not a click on the track
 		(e.target as HTMLElement).setPointerCapture(e.pointerId);
-		drag = which;
+		const r = track.getBoundingClientRect();
+		const from = (v: number) => e.clientX - (r.left + (pct(v) / 100) * r.width);
+		drag = lo === hi ? 'either' : Math.abs(from(lo)) <= Math.abs(from(hi)) ? 'lo' : 'hi';
+		grabbed = from(drag === 'hi' ? hi : lo);
 	}
 	function pointerMove(e: PointerEvent) {
 		if (!drag) return;
-		const v = valueAt(e.clientX);
+		const v = valueAt(e.clientX - grabbed);
+		if (drag === 'either') {
+			if (v === lo) return;
+			drag = v < lo ? 'lo' : 'hi';
+		}
 		if (drag === 'lo') lo = Math.min(v, hi);
 		else hi = Math.max(v, lo);
 	}
@@ -67,7 +82,11 @@
 	}
 </script>
 
-<svelte:window onpointermove={pointerMove} onpointerup={() => (drag = null)} />
+<svelte:window
+	onpointermove={pointerMove}
+	onpointerup={() => (drag = null)}
+	onpointercancel={() => (drag = null)}
+/>
 
 <div>
 	<div class="flex items-baseline justify-between">
@@ -80,7 +99,7 @@
 		bind:this={track}
 		onpointerdown={trackDown}
 		role="presentation"
-		class="relative mt-2 h-1 cursor-pointer rounded-full bg-border-disabled"
+		class="relative {roomy ? 'mt-6' : 'mt-2'} h-1 cursor-pointer rounded-full bg-border-disabled"
 	>
 		<div
 			class="absolute h-full rounded-full bg-copper"
@@ -94,9 +113,9 @@
 				aria-valuemin={min}
 				aria-valuemax={max}
 				role="slider"
-				onpointerdown={(e) => pointerDown(thumb.w, e)}
+				onpointerdown={pointerDown}
 				onkeydown={(e) => key(thumb.w, e)}
-				class="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-copper-deep bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper"
+				class="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 touch-pan-y rounded-full border border-copper-deep bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-copper max-[780px]:size-6 max-[780px]:before:absolute max-[780px]:before:-inset-[11px]"
 				style="left:{pct(thumb.v)}%"
 			></button>
 		{/each}

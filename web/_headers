@@ -1,0 +1,4 @@
+# Added to the ones SvelteKit makes. A change to the map's data needs a new
+# folder (v2) and MAP_DATA in src/lib/golf/map-style.ts to match.
+/map/*
+  Cache-Control: public, max-age=31536000, immutable

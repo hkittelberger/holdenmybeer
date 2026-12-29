@@ -9,7 +9,7 @@
  * mechanism here is already real, not a stub.
  */
 import { env } from '$env/dynamic/private';
-import type { Cookies } from '@sveltejs/kit';
+import { redirect, type Cookies } from '@sveltejs/kit';
 
 const COOKIE = 'hm_admin';
 const TTL_MS = 1000 * 60 * 60 * 12; // 12h
@@ -68,22 +68,59 @@ export async function tokenValid(raw: string | undefined): Promise<boolean> {
 	return timingSafeEqual(sig, await hmac(expiry));
 }
 
-/** Logins from before the cookie covered all of /music work in the admin pages
- *  only. Widen one in place: same token, same expiry. */
-export function widenCookie(cookies: Cookies): void {
-	const value = cookies.get(COOKIE);
-	const left = Math.floor((Number(value?.split('.')[0]) - Date.now()) / 1000);
-	if (!value || !(left > 0)) return;
-	cookies.delete(COOKIE, { path: '/music/admin' });
+export const COOKIE_NAME = COOKIE;
+/** The whole site: /admin, /music/admin, and the curator shortcuts on /music. */
+export const COOKIE_PATH = '/';
+/** Where earlier versions saved it. The browser sends the longest path first,
+ *  so one left behind would hide the new one and survive logging out. */
+const OLD_PATHS = ['/music', '/music/admin'];
+
+const LOGIN = '/music/admin';
+
+export function clearLogin(cookies: Cookies): void {
+	for (const path of [...OLD_PATHS, COOKIE_PATH]) cookies.delete(COOKIE, { path });
+}
+
+export function saveLogin(cookies: Cookies, value: string, maxAge: number): void {
+	for (const path of OLD_PATHS) cookies.delete(COOKIE, { path });
 	cookies.set(COOKIE, value, {
 		path: COOKIE_PATH,
 		httpOnly: true,
 		secure: true,
 		sameSite: 'lax',
-		maxAge: left
+		maxAge
 	});
 }
 
-export const COOKIE_NAME = COOKIE;
-/** All of /music, so album popups can offer the curator a way to the form. */
-export const COOKIE_PATH = '/music';
+/**
+ * Moves an earlier version's login to the whole site: same token, same expiry.
+ * Only for the login page, which redirects straight after. Reading the cookie
+ * again in the same request would find the deleted one.
+ */
+export function widenLogin(cookies: Cookies): void {
+	const value = cookies.get(COOKIE);
+	const left = Math.floor((Number(value?.split('.')[0]) - Date.now()) / 1000);
+	if (value && left > 0) saveLogin(cookies, value, left);
+}
+
+/** For every admin load: the login page, then back to this page. */
+export async function requireAdmin(cookies: Cookies, url: URL): Promise<void> {
+	if (await tokenValid(cookies.get(COOKIE))) return;
+	redirect(303, `${LOGIN}?next=${encodeURIComponent(url.pathname + url.search)}`);
+}
+
+/** Where to go after logging in: an admin page on this site, or the admin home. */
+export function safeNext(next: string | null | undefined): string {
+	const home = '/admin';
+	if (!next?.startsWith('/')) return home;
+	try {
+		// Parsing settles `//host`, `/\\host` and `/admin/../x` before the check.
+		const base = 'https://site.invalid';
+		const u = new URL(next, base);
+		const ok =
+			u.origin === base && /^\/(music\/)?admin(\/|$)/.test(u.pathname) && u.pathname !== LOGIN;
+		return ok ? u.pathname + u.search : home;
+	} catch {
+		return home;
+	}
+}
