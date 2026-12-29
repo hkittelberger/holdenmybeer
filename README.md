@@ -4,8 +4,9 @@ Personal website — [holdenmybeer.me](https://holdenmybeer.me) — plus the
 Spotify listening logger that feeds its music section.
 
 > **Status: work in progress.** The **Music** section (album ratings
-> catalogue, listening stats, admin) is built and live. Home / Courses /
-> Design / Photos are placeholder routes waiting to be filled in.
+> catalogue, listening stats, admin) and the **Courses** section (golf map,
+> table, wishlist, admin) are built and live. Home / Design / Photos are
+> placeholder routes waiting to be filled in.
 
 ---
 
@@ -122,10 +123,14 @@ numbers in `src/app.html` and `src/lib/seo.ts` so browsers fetch the new picture
 
 ### Deploy
 
+Pushing to `main` deploys by itself: Cloudflare (Workers Builds) builds the site
+and puts it on holdenmybeer.me in about two minutes. Don't also deploy by hand:
+two deploys at once leave visitors with missing files for a moment.
+
 ```sh
 cd web
-npm run build
-npx wrangler deploy          # → holdenmybeer.me  (Worker "holdenmybeer")
+npx wrangler deployments list    # what is live
+npx wrangler rollback            # back to the version before
 ```
 
 First-time / new machine: `npx wrangler login`. Secrets:
@@ -421,7 +426,8 @@ DATABASE_URL=postgresql://… GOLF_BUCKET=real npm run dev
 **The import.** My course list lives in `data/golf/` (git-ignored: the notes are
 private). `npm run golf:report` reads it and prints what it found, without a
 database. `npm run golf:import -- ep-some-branch-a1b2` writes it to that Neon
-branch; `.env` needs a connection string for it.
+branch; `.env` needs a connection string for it. The live database has been the
+real copy since 2026-12-29: edit in `/admin/golf`, not by importing.
 
 | File in `data/golf/` | What |
 |---|---|
