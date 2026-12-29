@@ -31,6 +31,13 @@
 	let input = $state<HTMLInputElement>();
 	let filterButton = $state<HTMLButtonElement>();
 
+	/** The focus returns here when the popup closes, without opening the suggestions again. */
+	let quiet = false;
+	function comeBack() {
+		quiet = document.activeElement !== input;
+		return input ?? null;
+	}
+
 	const v = $derived(filters.values);
 	const chips = $derived(chipsOf(v));
 	const suggested = $derived(typing && v.q.trim() ? matches.slice(0, 5) : []);
@@ -98,7 +105,10 @@
 				filters.set({ q: e.currentTarget.value });
 				typing = true;
 			}}
-			onfocus={() => (typing = true)}
+			onfocus={() => {
+				typing = !quiet;
+				quiet = false;
+			}}
 			onkeydown={(e) => {
 				if (e.key === 'Enter') typing = false;
 			}}
@@ -115,7 +125,7 @@
 							type="button"
 							onclick={(e) => {
 								typing = false;
-								onpick(c, e, () => input ?? null);
+								onpick(c, e, comeBack);
 							}}
 							class="flex min-h-11 w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-rowhover focus-visible:-outline-offset-2 max-[780px]:flex-col max-[780px]:items-start max-[780px]:gap-0.5"
 						>
