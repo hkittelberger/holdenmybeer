@@ -25,7 +25,7 @@
 	class="flex font-mono text-[11px] leading-[14px] text-ink-muted max-[780px]:mt-3.5 max-[780px]:flex-col max-[780px]:gap-2.5 max-[780px]:bg-paper min-[780px]:max-[1180px]:mt-7 min-[780px]:max-[1180px]:items-center min-[780px]:max-[1180px]:justify-between min-[780px]:max-[1180px]:bg-paper min-[780px]:max-[1180px]:shadow-[0_0_0_12px_var(--color-paper)] min-[1180px]:absolute min-[1180px]:right-4 min-[1180px]:bottom-4 min-[1180px]:z-[4] min-[1180px]:w-[226px] min-[1180px]:flex-col min-[1180px]:gap-[9px] min-[1180px]:rounded-[3px] min-[1180px]:border min-[1180px]:border-border min-[1180px]:bg-raised min-[1180px]:px-[13px] min-[1180px]:pt-3 min-[1180px]:pb-2.5"
 >
 	<span class="u-caps text-[10px] tracking-[0.14em] text-ink-faint"
-		><span class="min-[780px]:max-[1180px]:hidden">Courses </span>per state</span
+		><span class="min-[780px]:max-[1180px]:hidden">Courses{' '}</span>per state</span
 	>
 	<div
 		class="flex gap-x-3 gap-y-1.5 max-[780px]:flex-wrap max-[780px]:justify-between min-[780px]:max-[1180px]:gap-x-3.5 min-[1180px]:flex-wrap"
