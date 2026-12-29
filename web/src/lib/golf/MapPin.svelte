@@ -14,7 +14,7 @@
 		/** its middle, on the map */
 		x: number;
 		y: number;
-		onpick: () => void;
+		onpick: (e: MouseEvent) => void;
 		/** the pointer or the keyboard is on it, or has left */
 		ontip: (on: boolean) => void;
 	} = $props();
@@ -60,7 +60,7 @@
 	onpointerdown={(e) => (from = { x: e.clientX, y: e.clientY })}
 	onclick={(e) => {
 		if (e.detail && Math.hypot(e.clientX - from.x, e.clientY - from.y) >= 5) return;
-		onpick();
+		onpick(e);
 	}}
 	onpointerenter={(e) => e.pointerType === 'mouse' && ontip(true)}
 	onpointerleave={() => ontip(false)}

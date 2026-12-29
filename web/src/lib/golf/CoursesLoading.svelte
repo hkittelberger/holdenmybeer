@@ -56,7 +56,12 @@
 </section>
 
 <section aria-label="Every course" class="mt-24 max-[780px]:mt-16">
-	<SectionHeader wide kicker="Section C — The courses" title="Every course so far" />
+	<SectionHeader
+		wide
+		kicker="Section C — The courses"
+		title="Every course so far"
+		aside="Each opens on the map."
+	/>
 	{@render search()}
 	<div aria-hidden="true" class="mat mt-[76px] bg-paper min-[780px]:mt-[106px]">
 		{#each widths.slice(0, PAGE) as width, i (i)}

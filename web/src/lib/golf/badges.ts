@@ -19,6 +19,8 @@ export interface Badge {
 	text: string;
 	/** `#10`, in bold after the text */
 	rank?: string;
+	/** `#9`, when it was once higher than now */
+	best?: string;
 }
 
 type Course = Pick<
@@ -26,19 +28,30 @@ type Course = Pick<
 	'ranks' | 'usOpenYears' | 'pgaTourSite' | 'collegeHome' | 'closed'
 >;
 
-export function badgesOf(c: Course): Badge[] {
-	const ranks = c.ranks.map(({ list, now }): Badge => {
+/** `full`: with the best past rank and the college's name. The table leaves them out. */
+export function badgesOf(c: Course, full = false): Badge[] {
+	const ranks = c.ranks.map(({ list, now, best }): Badge => {
 		const isPublic = list === 'public';
 		if (now === null)
-			return { kind: 'former', text: isPublic ? 'Former Top 100 Public' : 'Former US Top 100' };
-		return isPublic
-			? { kind: 'public', text: 'Public', rank: `#${now}` }
-			: { kind: 'us', text: 'US', rank: `#${now}` };
+			return {
+				kind: 'former',
+				text: isPublic ? 'Former Top 100 Public' : 'Former US Top 100',
+				...(full && { best: `#${best}` })
+			};
+		return {
+			kind: isPublic ? 'public' : 'us',
+			text: isPublic ? 'Public' : 'US',
+			rank: `#${now}`,
+			...(full && best < now && { best: `#${best}` })
+		};
 	});
 	const rest: (Badge | false)[] = [
 		c.usOpenYears.length > 0 && { kind: 'us-open', text: `US Open ${c.usOpenYears.join(', ')}` },
 		c.pgaTourSite && { kind: 'pga-tour', text: 'PGA Tour site' },
-		c.collegeHome !== null && { kind: 'college', text: 'College home course' },
+		c.collegeHome !== null && {
+			kind: 'college',
+			text: full ? `Home course of ${c.collegeHome}` : 'College home course'
+		},
 		c.closed && { kind: 'closed', text: 'Closed' }
 	];
 	return [...ranks, ...rest.filter((b) => b !== false)];

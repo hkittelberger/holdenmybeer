@@ -59,21 +59,22 @@
 			block,
 			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 		});
-	/** After a click on the chart or a board. Build 4 goes to the map instead. */
-	async function toList(on: boolean) {
+	let mapFailed = $state(false);
+	/** After a click on the chart or a board. */
+	async function toMap(on = true) {
 		if (!on) return;
-		await tick(); // the chips above the list move it
-		show(list, 'start');
+		await tick(); // the chips above the map move it
+		show(mapFailed ? list : document.getElementById('map'), 'start');
 	}
-	/** A course from the suggestions: turn to its page, mark it, and go there. */
-	async function pick(c: PublicCourse) {
-		filters.values.page = Math.floor(matches.indexOf(c) / PAGE) + 1;
-		filters.selected = c.slug;
-		await tick();
-		const row = document.getElementById(`course-${c.slug}`);
-		show(row, 'center');
-		row?.querySelector('button')?.focus({ preventScroll: true });
+	/** Opens a course on the map, from a row or a suggestion, and marks its row. */
+	function openCourse(c: PublicCourse, e: MouseEvent, from: () => HTMLElement | null) {
+		const at = matches.indexOf(c);
+		if (filters.active && at >= 0) filters.values.page = Math.floor(at / PAGE) + 1;
+		filters.open({ kind: 'course', slug: c.slug }, e, from);
+		if (!mapFailed) toMap();
 	}
+	const rowOf = (c: PublicCourse) =>
+		document.querySelector<HTMLElement>(`#course-${CSS.escape(c.slug)} button`);
 
 	const played = $derived(data.courses.length);
 	const bySlug = $derived(new Map(data.courses.map((c) => [c.slug, c])));
@@ -172,7 +173,7 @@
 			<YearChart
 				data={perYear(data.courses, data.thisYear)}
 				selected={filters.year}
-				onselect={(y) => toList(filters.toggleYear(y))}
+				onselect={(y) => toMap(filters.toggleYear(y))}
 			/>
 		</div>
 		<div class="mt-6 grid gap-6 min-[780px]:grid-cols-2">
@@ -185,7 +186,7 @@
 				compact
 				valueSuffix={courses}
 				selected={filters.values.place}
-				onselect={(it) => toList(filters.togglePlace(it.key))}
+				onselect={(it) => toMap(filters.togglePlace(it.key))}
 			/>
 			<!-- shown even with gaps, so it says how many courses it covers -->
 			<RankBoard
@@ -198,7 +199,7 @@
 				compact
 				valueSuffix={courses}
 				selected={filters.values.architect}
-				onselect={(it) => toList(filters.toggleArchitect(it.key))}
+				onselect={(it) => toMap(filters.toggleArchitect(it.key))}
 			/>
 		</div>
 	{/if}
@@ -210,7 +211,7 @@
 		courses={data.courses}
 		{matches}
 		thisYear={data.thisYear}
-		onpick={pick}
+		onpick={openCourse}
 	/>
 {/snippet}
 
@@ -227,7 +228,7 @@
 			: ''}
 	/>
 	{#if played}<div class="mb-6">{@render search()}</div>{/if}
-	<CourseMap {filters} {data} {matches} />
+	<CourseMap {filters} {data} {matches} bind:failed={mapFailed} />
 </section>
 
 <section
@@ -236,7 +237,12 @@
 	aria-label="Every course"
 	class="mt-24 scroll-mt-6 max-[780px]:mt-16"
 >
-	<SectionHeader wide kicker="Section C — The courses" title="Every course so far" />
+	<SectionHeader
+		wide
+		kicker="Section C — The courses"
+		title="Every course so far"
+		aside="Each opens on the map."
+	/>
 	{#if played}
 		{@render search()}
 		<CourseTable
@@ -244,6 +250,7 @@
 			courses={data.courses}
 			{matches}
 			wishlist={wishlistIn(filters.values.place, data)}
+			onpick={(c, e) => openCourse(c, e, () => rowOf(c))}
 		/>
 	{:else}
 		<p class="text-ink-muted">No courses yet.</p>

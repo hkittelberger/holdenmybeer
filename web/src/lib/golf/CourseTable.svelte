@@ -14,7 +14,8 @@
 		filters,
 		courses,
 		matches,
-		wishlist
+		wishlist,
+		onpick
 	}: {
 		filters: Filters;
 		courses: PublicCourse[];
@@ -22,6 +23,8 @@
 		matches: PublicCourse[];
 		/** what is on the wishlist in the chosen place */
 		wishlist: { name: string }[];
+		/** opens it on the map */
+		onpick: (course: PublicCourse, e: MouseEvent) => void;
 	} = $props();
 
 	const top = $derived(
@@ -55,10 +58,8 @@
 	const all = $derived(`All ${courses.length}`);
 	const setPage = (n: number) => {
 		filters.values.page = n + 1;
-		filters.selected = null;
+		filters.opened = null;
 	};
-	const choose = (c: PublicCourse) =>
-		(filters.selected = filters.selected === c.slug ? null : c.slug);
 </script>
 
 {#snippet note(kicker: string, title: string, text: string, button: string, go: () => void)}
@@ -186,7 +187,7 @@
 				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 				<tr
 					id="course-{c.slug}"
-					onclick={() => choose(c)}
+					onclick={(e) => onpick(c, e)}
 					class="row cursor-pointer transition-colors duration-150 max-[780px]:grid max-[780px]:grid-cols-[2.25rem_minmax(0,1fr)_auto] max-[780px]:py-2.5 max-[780px]:pr-2.5 max-[780px]:pl-3 min-[780px]:h-16 min-[1180px]:h-14 {on
 						? 'bg-rowactive'
 						: 'even:not-hover:bg-zebra hover:bg-rowhover'} {c.top10
@@ -206,7 +207,7 @@
 							title={c.formerNames.length ? `Formerly ${c.formerNames.join(', ')}` : undefined}
 							onclick={(e) => {
 								e.stopPropagation();
-								choose(c);
+								onpick(c, e);
 							}}
 							class="u-caps block text-left font-display text-[15px] leading-[19px] font-semibold tracking-[0.02em] text-ink"
 							style="font-variation-settings:'wdth' 112">{c.name}</button

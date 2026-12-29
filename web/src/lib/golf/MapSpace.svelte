@@ -18,7 +18,7 @@
 	} = $props();
 </script>
 
-<div class="relative isolate">
+<div id="map" class="relative isolate scroll-mt-24 max-[780px]:scroll-mt-20">
 	<div
 		class="mat relative grid h-[500px] place-items-center overflow-hidden rounded-[3px] bg-map-land max-[780px]:-mx-[22px] max-[780px]:rounded-none min-[780px]:h-[540px] min-[1180px]:h-[640px]"
 	>

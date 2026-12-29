@@ -23,6 +23,9 @@ export interface PublicCourse extends Region {
 	closed: boolean;
 	/** null for every course until all ten are picked */
 	top10: number | null;
+	/** keys in the photo bucket: my own picture, and the view from above */
+	photo: string | null;
+	aerial: string | null;
 	/** its place on each list: now (null when it has dropped off), and its best */
 	ranks: { list: List; now: number | null; best: number }[];
 }

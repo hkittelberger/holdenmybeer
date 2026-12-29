@@ -614,11 +614,10 @@ const load = (now?: Date) => loadPublicGolf(async (text: string) => (await db.qu
 describe("the public page's data", () => {
   test("never holds the exact day, the note, where the pin came from, or any new column", async () => {
     await importCourses(db, new Map([["a", course({ played_month: 6, played_day: 23, private_note: "SECRET-NOTE", location_source: "my_maps", osm_type: null, osm_id: null })]]));
-    await db.query("update golf_courses set photo_key = 'SECRET-PHOTO'");
     const sent = await load();
     assert.deepEqual(Object.keys(sent).sort(), ["courses", "latest", "milestones", "picks", "thisYear", "top100"]);
     assert.deepEqual(Object.keys(sent.courses[0]).sort(), [
-      "architects", "city", "closed", "collegeHome", "country", "formerNames", "lat", "lng", "month", "name", "pgaTourSite", "ranks", "region", "slug", "top10", "usOpenYears", "year"]);
+      "aerial", "architects", "city", "closed", "collegeHome", "country", "formerNames", "lat", "lng", "month", "name", "pgaTourSite", "photo", "ranks", "region", "slug", "top10", "usOpenYears", "year"]);
     const text = JSON.stringify({ ...sent, thisYear: 0 });
     for (const secret of ["SECRET", "my_maps", "23"]) assert.ok(!text.includes(secret), secret);
   });
@@ -741,13 +740,14 @@ describe("the table", () => {
 });
 
 const pins = await import(`${lib}pins.ts`);
+const { MAX_ZOOM } = await import(`${lib}map-style.ts`);
 
 describe("the map's pins", () => {
   const at = (slug: string, lng: number, lat: number, top10: number | null = null) => ({ slug, name: slug, lng, lat, top10 });
   const lay = (courses: object[], zoom: number, phone = false, selected: string | null = null) => pins.layoutPins(pins.sitesOf(courses), zoom, phone, selected);
   type P = { key: string; kind: string; courses: { slug: string }[]; x: number; y: number; hit: number; size: number; top: number | null };
-  // The Country Club and Robert Lynch are 3px apart at the closest zoom; Desert Mountain half a pixel
-  const close = [at("a", -71.15, 42.31), at("b", -71.158, 42.311), at("c", -111.86, 33.83), at("d", -111.8605, 33.8305), at("e", -111.865, 33.835), at("f", -111.83, 33.84)];
+  // c and d are nearer to each other than a pin is wide, even at the closest zoom
+  const close = [at("a", -71.15, 42.31), at("b", -71.158, 42.311), at("c", -111.86, 33.83), at("d", -111.86005, 33.83005), at("e", -111.865, 33.835), at("f", -111.83, 33.84)];
 
   test("the flat world and back; fitting a box", () => {
     const [lng, lat] = pins.toLngLat(pins.toWorld(-95.4, 37.7));
@@ -755,7 +755,7 @@ describe("the map's pins", () => {
     const { zoom, center } = pins.fit([0.2, 0.3, 0.3, 0.35], 1136, 640);
     assert.ok(Math.abs(0.1 * pins.worldSize(zoom) - 1136 * 0.74) < 0.01);
     assert.ok(Math.abs(center.x - 0.25) < 1e-9);
-    assert.equal(pins.fit([0.2, 0.3, 0.2, 0.3], 1136, 640).zoom, 8, "one place");
+    assert.equal(pins.fit([0.2, 0.3, 0.2, 0.3], 1136, 640).zoom, MAX_ZOOM, "one place");
   });
 
   test("neighbours join, a clubhouse stays one pin, and no course is lost or repeated", () => {
@@ -774,7 +774,7 @@ describe("the map's pins", () => {
 
   test("at the closest zoom every place has its own pin that can be clicked", () => {
     for (const phone of [false, true]) {
-      const out: P[] = lay(close, 8, phone);
+      const out: P[] = lay(close, MAX_ZOOM, phone);
       assert.equal(out.length, 6);
       for (const p of out) for (const o of out) if (p !== o) assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= (phone ? 25.5 : 14.5), `${p.key} ${o.key}`);
     }

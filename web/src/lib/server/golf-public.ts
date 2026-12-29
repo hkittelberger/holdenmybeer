@@ -40,6 +40,7 @@ select
 			where ca.course_id = c.id), '[]'),
 		'usOpenYears', c.us_open_years, 'pgaTourSite', c.pga_tour_site,
 		'collegeHome', c.college_home, 'closed', c.closed, 'top10', c.top10_rank,
+		'photo', c.photo_key, 'aerial', c.aerial_key,
 		'first', c.first
 	) order by c.played_year desc, c.played_month desc nulls last, c.name) from played c) as courses,
 	(select json_agg(json_build_object('number', m.number, 'slug', c.slug) order by m.number)

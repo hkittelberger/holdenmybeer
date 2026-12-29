@@ -26,6 +26,24 @@ export class Filters {
 	/** the course or state chosen on the map or in the table. Any filter change lets go of it */
 	opened = $state<Opened | null>(null);
 
+	/** Where the focus goes when it closes. Looked up then, because pins and rows get redrawn. */
+	opener: (() => HTMLElement | null | undefined) | null = null;
+	/** it was opened from the keyboard, so the focus goes into it */
+	byKeyboard = false;
+
+	/** `e`: the click. Without `opener` it keeps the one it has: moving on inside the popup. */
+	open(what: Opened, e: MouseEvent, opener = this.opener) {
+		this.byKeyboard = e.detail === 0;
+		this.opener = opener;
+		this.opened = what;
+	}
+	close() {
+		this.opened = null;
+		const opener = this.opener;
+		this.opener = null;
+		return opener;
+	}
+
 	constructor(params: URLSearchParams) {
 		this.read(params);
 	}
@@ -45,9 +63,6 @@ export class Filters {
 	/** the chosen course's slug */
 	get selected(): string | null {
 		return this.opened?.kind === 'course' ? this.opened.slug : null;
-	}
-	set selected(slug: string | null) {
-		this.opened = slug === null ? null : { kind: 'course', slug };
 	}
 
 	/** what goes in the address */

@@ -21,13 +21,14 @@
 		matches: PublicCourse[];
 		thisYear: number;
 		/** a suggestion was chosen */
-		onpick: (course: PublicCourse) => void;
+		onpick: (course: PublicCourse, e: MouseEvent, from: () => HTMLElement | null) => void;
 	} = $props();
 
 	const id = $props.id();
 	let open = $state(false);
 	let typing = $state(false);
 	let box = $state<HTMLElement>();
+	let input = $state<HTMLInputElement>();
 	let filterButton = $state<HTMLButtonElement>();
 
 	const v = $derived(filters.values);
@@ -86,6 +87,7 @@
 	>
 		<label class={label} for="{id}-search">Search</label>
 		<input
+			bind:this={input}
 			id="{id}-search"
 			type="text"
 			enterkeyhint="search"
@@ -111,9 +113,9 @@
 					<li>
 						<button
 							type="button"
-							onclick={() => {
+							onclick={(e) => {
 								typing = false;
-								onpick(c);
+								onpick(c, e, () => input ?? null);
 							}}
 							class="flex min-h-11 w-full items-center justify-between gap-4 px-3 py-1.5 text-left hover:bg-rowhover focus-visible:-outline-offset-2 max-[780px]:flex-col max-[780px]:items-start max-[780px]:gap-0.5"
 						>
@@ -126,7 +128,7 @@
 					class="border-t border-rule px-3 py-2 font-mono text-[11px] leading-[15px] text-ink-muted"
 				>
 					{matches.length}
-					{matches.length === 1 ? 'course matches' : 'courses match'}, in the list
+					{matches.length === 1 ? 'course matches' : 'courses match'}, on the map and in the list
 				</li>
 			</ul>
 		{/if}

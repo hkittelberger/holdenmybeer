@@ -1,11 +1,10 @@
 <!-- The map. Loads itself when it is nearly on screen. -->
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import type { GeoJSONSource, Map as MapLibre, MapMouseEvent } from 'maplibre-gl';
 	import { cityLabels, type City } from './city-labels';
-	import CoursePopup from './CoursePopup.svelte';
-	import { wishlistIn } from './filters';
+	import CoursePopup, { type Outline } from './CoursePopup.svelte';
 	import type { Filters } from './filters.svelte';
 	import { loadMapLibre } from './load-map';
 	import MapPin from './MapPin.svelte';
@@ -38,18 +37,19 @@
 	let {
 		filters,
 		data,
-		matches
+		matches,
+		failed = $bindable(false)
 	}: {
 		filters: Filters;
 		data: PublicGolf;
 		/** the ones that fit the filters: these get a pin */
 		matches: PublicCourse[];
+		failed?: boolean;
 	} = $props();
 
 	let box: HTMLDivElement;
 	let pinLayer: HTMLDivElement;
 	let map = $state.raw<MapLibre>();
-	let failed = $state(false);
 	let cities = $state.raw<City[]>([]);
 	/** what the map shows right now: zoom, middle (in the flat world) and size */
 	let view = $state.raw({ zoom: 0, x: 0, y: 0, width: 0, height: 0 });
@@ -121,90 +121,140 @@
 		const { center, zoom } = layout[where];
 		go({ center: toWorld(center[0], center[1]), zoom }, { jump });
 	};
-	const zoomBy = (by: number) =>
-		map?.easeTo({ zoom: map.getZoom() + by, duration: 450, easing: ease });
+	/** Towards the opened course, or the pin nearest the middle: never into empty land. */
+	function zoomBy(by: number) {
+		const off = (p: Point) => Math.hypot(p.x - view.width / 2, p.y - view.height / 2);
+		const around =
+			pointAt ?? pins.reduce<Point | null>((a, b) => (a && off(a) <= off(b) ? a : b), null);
+		map?.easeTo({
+			zoom: map.getZoom() + by,
+			duration: 450,
+			easing: ease,
+			...(around && { around: map.unproject([around.x, around.y]) })
+		});
+	}
 
 	type Rings = [number, number][][];
-	interface Outline {
+	interface Feature {
 		properties: { id: string };
 		geometry:
 			{ type: 'Polygon'; coordinates: Rings } | { type: 'MultiPolygon'; coordinates: Rings[] };
 	}
-	/** the outlines' boxes, from the map's own data */
-	let stateBoxes: Promise<Map<string, Box>> | undefined;
-	async function readBoxes() {
-		const { features } = (await map!.getSource<GeoJSONSource>('states')!.getData()) as {
-			features: Outline[];
-		};
-		return new Map(
-			features.map(({ properties, geometry }) => {
-				const rings =
-					geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat();
+	/** the states' and France's shapes, from the map's own data */
+	let outlines = $state.raw(new Map<string, Outline>());
+	async function readOutlines(m: MapLibre) {
+		const read = async (source: string) =>
+			((await m.getSource<GeoJSONSource>(source)!.getData()) as unknown as { features: Feature[] })
+				.features;
+		const [states, france] = await Promise.all([read('states'), read('france')]);
+		const outline = ({ geometry: g }: Feature): Outline => {
+			const rings = (g.type === 'Polygon' ? g.coordinates : g.coordinates.flat()).map((ring) =>
 				// the end of Alaska is across the date line
-				const points = rings.flat().map(([lng, lat]) => toWorld(lng > 0 ? lng - 360 : lng, lat));
-				return [properties.id, boxOf(points)];
-			})
-		);
+				ring.map(([lng, lat]) => toWorld(lng > 90 ? lng - 360 : lng, lat))
+			);
+			return { rings, box: boxOf(rings.flat()) };
+		};
+		return new Map([
+			...states.map((f) => [`US-${f.properties.id}`, outline(f)] as const),
+			...france.map((f) => [f.properties.id, outline(f)] as const)
+		]);
 	}
-	async function showPlace(key: string, jump = false) {
-		const { region, country } = fromRegionKey(key);
-		if (country === 'FR') return home('france', jump);
-		const found =
-			country === 'US'
-				? (await (stateBoxes ??= readBoxes())).get(region)
-				: boxOf(data.courses.filter((c) => regionKey(c) === key).map((c) => toWorld(c.lng, c.lat)));
-		// not closer than 6.24: Rhode Island alone would fill the map
-		if (!found || !Number.isFinite(found[0]) || filters.values.place !== key) return;
+	// not closer than 6.24: Rhode Island alone would fill the map
+	function showBox(found: Box, jump = false) {
 		const to = fit(found, view.width, view.height);
 		go({ ...to, zoom: Math.min(6.24, to.zoom) }, { jump });
 	}
+	const boxOfCourses = (courses: PublicCourse[]) =>
+		boxOf(courses.map((c) => toWorld(c.lng, c.lat)));
+	function showPlace(key: string, jump = false) {
+		if (key === 'FR') return home('france', jump);
+		const there = data.courses.filter((c) => regionKey(c) === key);
+		const found = outlines.get(key)?.box ?? (there.length ? boxOfCourses(there) : null);
+		if (found) showBox(found, jump);
+	}
 
-	// The state filter moves the map, wherever it was set.
+	// The state filter moves the map, wherever it was set. The other filters only
+	// do when everything they find is out of sight.
 	let shownPlace: string | null = null;
 	$effect(() => {
 		const key = filters.values.place;
-		if (!map || key === shownPlace) return;
+		const found = matches;
+		if (!map) return;
 		const opening = shownPlace === null; // it opens on the state, without moving there
+		const moved = key !== (shownPlace ?? '');
 		shownPlace = key;
 		untrack(() => {
-			if (key) showPlace(key, opening);
-			else if (!opening) home('us');
+			const seen = () =>
+				sites.some((s) => {
+					const { x, y } = place(s);
+					return x > 0 && x < view.width && y > 0 && y < view.height;
+				});
+			if (moved && key) showPlace(key, opening);
+			else if (moved) home('us');
+			else if (found.length && !seen()) showBox(boxOfCourses(found), opening);
 		});
 	});
 
-	// Choosing a course zooms to it, wherever it was chosen.
+	// Opening a course zooms to it, wherever it was opened from.
+	/** on its way there: the popup already sits as it will at the end */
+	let flying = $state(false);
 	$effect(() => {
-		if (!map || !chosen) return;
-		const c = data.courses.find((c) => c.slug === chosen);
+		if (!map || !opened || !('slug' in opened)) return;
+		const { slug } = opened;
+		const c = data.courses.find((c) => c.slug === slug);
 		if (!c) return;
-		untrack(() =>
+		untrack(() => {
+			flying = true;
 			go(
 				{ center: toWorld(c.lng, c.lat), zoom: Math.max(layout.course, view.zoom) },
 				{ down: phone ? 0.3 : layout === VIEWS.tablet ? 0.24 : 0.2 }
-			)
-		);
+			);
+		});
+	});
+	const pointAt = $derived.by(() => {
+		if (!opened) return null;
+		if (opened.kind === 'unplayed') return place(toWorld(opened.lng, opened.lat));
+		const c = data.courses.find((c) => c.slug === chosen);
+		return c ? place(toWorld(c.lng, c.lat)) : null;
 	});
 
-	function pick(pin: Pin) {
+	/** The pin a course is on now, alone or in a group. */
+	const pinOf = (slugs: string[]) => {
+		const found = pins.find((p) => p.pin.courses.some((c) => slugs.includes(c.slug)));
+		return pinLayer.querySelector<HTMLElement>(`[data-pin="${found?.pin.key}"]`);
+	};
+	async function close(keyboard: boolean) {
+		const opener = filters.close();
+		await tick(); // the pin may have gone back into its group
+		const to = opener?.();
+		to?.focus({ preventScroll: true });
+		// The page goes back to a row only for the keyboard; a mouse is already where it wants to be.
+		// (Focusing a row that was clicked wouldn't scroll: it has the focus already.)
+		const at = to?.getBoundingClientRect();
+		if (keyboard && at && (at.top < 80 || at.bottom > innerHeight))
+			to!.scrollIntoView({ block: 'center' });
+	}
+
+	function pick(pin: Pin, e: MouseEvent) {
 		tipped = null;
 		if (pin.kind !== 'group') {
-			filters.opened = { kind: isShared(pin) ? 'site' : 'course', slug: pin.key };
+			const kind = isShared(pin) ? 'site' : 'course';
+			filters.open({ kind, slug: pin.key }, e, () => pinOf([pin.key]));
 			return;
 		}
 		filters.opened = null;
-		const to = fit(boxOf(pin.courses.map((c) => toWorld(c.lng, c.lat))), view.width, view.height);
+		const to = fit(boxOfCourses(pin.courses), view.width, view.height);
 		lost = pinLayer.contains(document.activeElement) ? pin.courses.map((c) => c.slug) : null;
 		go({ ...to, zoom: Math.max(view.zoom + 0.85, to.zoom) });
 	}
 	/** A group is gone once it is opened. The keyboard goes on from one of its courses. */
 	let lost: string[] | null = null;
-	function findFocus() {
+	function settled() {
+		flying = false;
 		if (!lost) return;
-		const next = pins.find((p) => p.pin.courses.some((c) => lost!.includes(c.slug)));
+		const slugs = lost;
 		lost = null;
-		pinLayer
-			.querySelector<HTMLElement>(`[data-pin="${next?.pin.key}"]`)
-			?.focus({ preventScroll: true });
+		pinOf(slugs)?.focus({ preventScroll: true });
 	}
 
 	// ── the states ──
@@ -260,7 +310,8 @@
 		if (!key) return;
 		if (!countOf(key)) {
 			hovered = ''; // the popup opens under the pointer
-			filters.opened = { kind: 'unplayed', place: key, lng: e.lngLat.lng, lat: e.lngLat.lat };
+			const { lng, lat } = e.lngLat;
+			filters.open({ kind: 'unplayed', place: key, lng, lat }, e.originalEvent, null);
 		} else if (filters.values.place === key) {
 			filters.opened = null;
 			showPlace(key); // it may have been moved away
@@ -320,12 +371,14 @@
 				m.setMinZoom(layout.min);
 				look();
 			});
-			m.on('moveend', findFocus);
+			m.on('moveend', settled);
 			// a tap sends a mouse move too, and the colour would stay
 			if (matchMedia('(hover: hover)').matches) m.on('mousemove', (e) => (hovered = under(e)));
 			m.on('mouseout', () => (hovered = ''));
 			m.on('click', clickState);
 			await m.once('load');
+			if (gone) return;
+			outlines = await readOutlines(m);
 			if (gone) return;
 			cities = names;
 			map = m;
@@ -361,7 +414,7 @@
 
 <svelte:window
 	onkeydown={(e) => {
-		if (e.key === 'Escape' && opened?.kind === 'unplayed') filters.opened = null;
+		if (e.key === 'Escape' && opened) close(true);
 	}}
 />
 
@@ -424,7 +477,7 @@
 				pin={p.pin}
 				x={p.x}
 				y={p.y}
-				onpick={() => pick(p.pin)}
+				onpick={(e) => pick(p.pin, e)}
 				ontip={(on) => {
 					if (on) tipped = p.pin.key;
 					else if (tipped === p.pin.key) tipped = null;
@@ -441,14 +494,17 @@
 			>
 		{/if}
 	</div>
-	{#if map && opened?.kind === 'unplayed'}
+	{#if map && opened && pointAt}
 		<CoursePopup
-			place={opened.place}
-			wishlist={wishlistIn(opened.place, data)}
-			at={place(toWorld(opened.lng, opened.lat))}
+			{filters}
+			{opened}
+			{data}
+			{outlines}
+			at={pointAt}
+			above={flying}
 			width={view.width}
 			height={view.height}
-			onclose={() => (filters.opened = null)}
+			onclose={(e) => close(e.detail === 0)}
 		/>
 	{/if}
 </MapSpace>

@@ -361,6 +361,9 @@ is worked out from the tables, so a course added in admin shows up on reload.
   it is 600px from the screen. `load-map.ts` is the one place MapLibre is loaded.
   `pins.ts` decides which pins join into a group. At the closest zoom nothing
   groups, because some clubs are closer together than a pin is wide.
+- A pin, a table row and a search suggestion all call `filters.open()`. The map
+  zooms there and `CoursePopup.svelte` shows it: my photo, else the aerial, else
+  the state's outline. Pictures load only when their popup opens.
 - The map's shapes are in `web/static/map/v1/` and browsers keep them for a year
   (`web/_headers`). To change one, make a new folder and point `MAP_DATA` at it.
 

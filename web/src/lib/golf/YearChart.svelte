@@ -37,7 +37,7 @@
 		<span
 			class="u-caps font-mono text-[10px] tracking-[0.1em] text-ink-faintest max-[780px]:hidden"
 		>
-			Click a bar to filter the list
+			Click a bar to filter the map
 		</span>
 	</div>
 	<BarChart
@@ -46,6 +46,6 @@
 		unit="courses"
 		label="Pick a year"
 		onselect={(year) => (phone ? (picked = year) : onselect(year))}
-		stepper={{ label: 'Show courses', onpick: onselect }}
+		stepper={{ label: 'Show on map', onpick: onselect }}
 	/>
 </section>

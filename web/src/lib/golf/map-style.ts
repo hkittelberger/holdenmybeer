@@ -49,7 +49,8 @@ export function readMapColors(): MapColors {
 
 /** Roads and city names appear from this zoom. */
 export const DETAIL_ZOOM = 4.2;
-export const MAX_ZOOM = 8;
+/** Past the design's 8 at Holden's wish. The outlines get rough, but close clubs come apart. */
+export const MAX_ZOOM = 11;
 /** Browsers keep these files for a year (web/_headers): changed data needs a new folder. */
 export const MAP_DATA = '/map/v1';
 
