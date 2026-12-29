@@ -9,6 +9,8 @@
 	import CourseFilters from '$lib/golf/CourseFilters.svelte';
 	import CourseMap from '$lib/golf/CourseMap.svelte';
 	import CourseTable from '$lib/golf/CourseTable.svelte';
+	import FarthestPoints from '$lib/golf/FarthestPoints.svelte';
+	import MapFailed from '$lib/golf/MapFailed.svelte';
 	import HoleProgress, { type Marked } from '$lib/golf/HoleProgress.svelte';
 	import Totals from '$lib/golf/Totals.svelte';
 	import Wishlist from '$lib/golf/Wishlist.svelte';
@@ -25,6 +27,7 @@
 		listed,
 		pace,
 		perYear,
+		type Farthest,
 		type PublicCourse,
 		type PublicGolf
 	} from '$lib/golf/public';
@@ -72,6 +75,28 @@
 		if (filters.active && at >= 0) filters.values.page = Math.floor(at / PAGE) + 1;
 		filters.open({ kind: 'course', slug: c.slug }, e, from);
 		if (!mapFailed) toMap();
+	}
+	/** One of the farthest points. A filter that hides it goes. */
+	async function openFarthest({ courses }: Farthest, e: MouseEvent) {
+		const button = e.currentTarget as HTMLElement;
+		const [c] = courses;
+		if (!matches.includes(c)) filters.clear();
+		if (!mapFailed) {
+			filters.open({ kind: courses.length > 1 ? 'site' : 'course', slug: c.slug }, e, () => button);
+			toMap();
+			return;
+		}
+		filters.set({ view: 'all', page: Math.floor(matches.indexOf(c) / PAGE) + 1 });
+		filters.open({ kind: 'course', slug: c.slug }, e, () => button);
+		await tick();
+		show(rowOf(c), 'center');
+	}
+	let mapPlace: HTMLElement;
+	let reload = false;
+	function retryMap() {
+		if (reload) return location.reload(); // the filters are in the address
+		mapFailed = false;
+		mapPlace.focus({ preventScroll: true }); // the button that was pressed is gone
 	}
 	const rowOf = (c: PublicCourse) =>
 		document.querySelector<HTMLElement>(`#course-${CSS.escape(c.slug)} button`);
@@ -228,7 +253,27 @@
 			: ''}
 	/>
 	{#if played}<div class="mb-6">{@render search()}</div>{/if}
-	<CourseMap {filters} {data} {matches} bind:failed={mapFailed} />
+	<div
+		bind:this={mapPlace}
+		id="map"
+		tabindex="-1"
+		class="scroll-mt-24 outline-none max-[780px]:scroll-mt-20"
+	>
+		{#if mapFailed}
+			<MapFailed onretry={retryMap} onlist={() => show(list, 'start')} />
+		{:else}
+			<CourseMap
+				{filters}
+				{data}
+				{matches}
+				onfail={(code) => {
+					mapFailed = true;
+					reload = code;
+				}}
+			/>
+		{/if}
+	</div>
+	<FarthestPoints courses={data.courses} onpick={openFarthest} />
 </section>
 
 <section
@@ -259,5 +304,5 @@
 
 <section aria-label="The wishlist" class="mt-24 max-[780px]:mt-16">
 	<SectionHeader wide kicker="Section D — The wishlist" title="Still to play" />
-	<Wishlist list={data.top100} picks={data.picks} />
+	<Wishlist list={data.top100} picks={data.picks} bind:onMap={filters.wishlist} />
 </section>

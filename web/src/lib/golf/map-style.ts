@@ -148,3 +148,6 @@ export const VIEWS = {
 		min: 1.8
 	}
 } as const;
+
+/** What `us.svg` covers of the flat world: west, north, east, south. From scripts/state-shapes.mjs. */
+export const US_BOX = [0.15352, 0.34179, 0.31394, 0.42963] as const;

@@ -13,7 +13,7 @@
 	import { badgesOf } from './badges';
 	import { photoUrl, whenPlayed } from './course';
 	import CourseBadge from './CourseBadge.svelte';
-	import { wishlistIn } from './filters';
+	import { wished, wishlistIn } from './filters';
 	import type { Filters, Opened } from './filters.svelte';
 	import { siteName, toWorld, type Point } from './pins';
 	import { fromRegionKey, placeName, regionKey, regionName } from './places';
@@ -60,14 +60,24 @@
 			: []
 	);
 	const place = $derived(opened.kind === 'unplayed' ? opened.place : '');
-	const wishlist = $derived(place ? wishlistIn(place, data) : []);
+	/** the wishlist courses under one pin */
+	const wishes = $derived(
+		opened.kind === 'wishlist'
+			? wished(data).filter((w) => w.lat === opened.lat && w.lng === opened.lng)
+			: []
+	);
+	const wishlist = $derived(place ? wishlistIn(place, data) : wishes.length > 1 ? wishes : []);
 	const shown = $derived(wishlist.slice(0, phone ? 3 : 4));
 	const name = $derived(
 		place
 			? regionName(fromRegionKey(place))
-			: opened.kind === 'site'
-				? siteName(here)
-				: (course?.name ?? '')
+			: wishes.length
+				? wishes.length > 1
+					? placeName(wishes[0])
+					: wishes[0].name
+				: opened.kind === 'site'
+					? siteName(here)
+					: (course?.name ?? '')
 	);
 	/** what is true for all of them */
 	const shared = $derived(
@@ -111,7 +121,7 @@
 
 	// ── where it goes ──
 	const wide = $derived(phone ? 262 : 272);
-	const gap = $derived(place ? 6 : 19);
+	const gap = $derived(place ? 6 : wishes.length ? 11 : 19);
 	const gone = $derived(
 		!above && (at.x < -20 || at.x > width + 20 || at.y < -20 || at.y > height + 20)
 	);
@@ -159,7 +169,14 @@
 			>
 		</button>
 
-		{#if opened.kind === 'unplayed'}
+		{#if wishes.length === 1}
+			<div class="py-3.5 pr-11 pl-3.5">
+				{@render title(placeName(wishes[0]))}
+				<p class="mt-1.5 font-mono text-[11px] leading-[15px] text-ink-muted">
+					Not yet played · {wishes[0].rank ? `Public #${wishes[0].rank}` : 'My pick'}
+				</p>
+			</div>
+		{:else if opened.kind === 'unplayed' || wishes.length}
 			<div class="py-3.5 pr-11 pl-3.5">{@render title('Not yet played')}</div>
 			<div class="border-t border-rule px-3.5 pt-[11px] pb-[13px]">
 				{#if wishlist.length}

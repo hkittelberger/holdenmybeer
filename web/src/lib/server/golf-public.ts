@@ -46,7 +46,8 @@ select
 	(select json_agg(json_build_object('number', m.number, 'slug', c.slug) order by m.number)
 		from golf_milestones m join golf_courses c on c.id = m.course_id) as milestones,
 	(select json_agg(json_build_object('name', name, 'city', coalesce(city, ''),
-		'region', coalesce(region, ''), 'country', country) order by position desc, id desc)
+		'region', coalesce(region, ''), 'country', country, 'lat', lat, 'lng', lng)
+		order by position desc, id desc)
 		from golf_wishlist_picks) as picks,
 	(select json_agg(json_build_object('slug', c.slug, 'list', e.list, 'rank', n.rank,
 		'newest', e.newest) order by e.list desc)
@@ -54,7 +55,8 @@ select
 		join golf_courses c on c.id = n.course_id) as ranks,
 	(select json_build_object('edition', e.edition, 'courses',
 		(select json_agg(json_build_object('rank', n.rank, 'name', n.name,
-			'city', coalesce(n.city, ''), 'region', coalesce(n.region, ''), 'slug', c.slug)
+			'city', coalesce(n.city, ''), 'region', coalesce(n.region, ''),
+			'lat', n.lat, 'lng', n.lng, 'slug', c.slug)
 			order by n.rank)
 			from golf_ranking_entries n left join golf_courses c on c.id = n.course_id
 			where n.edition_id = e.id))

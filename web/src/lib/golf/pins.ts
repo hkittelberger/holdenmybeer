@@ -3,6 +3,7 @@
  * clustering can't keep the top 10 apart. Positions are worked out for the
  * whole world at one zoom, so moving the map sideways never regroups anything.
  */
+import type { Wished } from './filters.ts';
 import { DETAIL_ZOOM, MAX_ZOOM } from './map-style.ts';
 import type { PublicCourse } from './public.ts';
 
@@ -81,6 +82,28 @@ export const isShared = (p: Pin): boolean => p.kind !== 'group' && p.courses.len
 /** "Arcadia Bluffs Golf Club", for its Bluffs and South courses. */
 export const siteName = (courses: { name: string }[]): string =>
 	courses[0].name.replace(/ \([^)]*\)$/, '');
+
+/** A place on the wishlist. These never group, and lie under the others. */
+export interface WishPin extends Point {
+	key: string;
+	kind: 'wishlist';
+	places: Wished[];
+	selected: boolean;
+	size: number;
+	hit: number;
+}
+/** The ones with a position. `x` and `y` are in the flat world, west to east. */
+export function wishSites(list: Wished[]): (Point & Pick<WishPin, 'key' | 'places'>)[] {
+	const sites = new Map<string, Point & Pick<WishPin, 'key' | 'places'>>();
+	for (const w of list) {
+		if (w.lat === null || w.lng === null) continue;
+		const key = `wish:${w.lat},${w.lng}`;
+		const site = sites.get(key);
+		if (site) site.places.push(w);
+		else sites.set(key, { ...toWorld(w.lng, w.lat), key, places: [w] });
+	}
+	return [...sites.values()].sort((a, b) => a.x - b.x);
+}
 
 type Draft = Point & { courses: PublicCourse[]; top: number; sites: number; still: boolean };
 

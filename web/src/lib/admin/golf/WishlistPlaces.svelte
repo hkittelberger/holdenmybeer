@@ -14,6 +14,9 @@
 	const todo = $derived(wanted.filter((w) => w.lat === null && !w.checked));
 	const lost = $derived(wanted.filter((w) => w.lat === null && w.checked));
 
+	/** the map only shows the public list */
+	const missing = $derived(wanted.filter((w) => w.list === 'public' && w.lat === null).length);
+
 	let finding = $state(false);
 	let stopping = $state(false);
 	let left = $state(0);
@@ -79,6 +82,9 @@
 <div class="{card} mt-4">
 	<p class="text-[15px]">
 		{placed.length + found} of {wanted.length} courses you haven’t played have a position.
+		{#if missing && !finding}
+			{missing} of the Top 100 public {missing === 1 ? 'is' : 'are'} missing from the public map.
+		{/if}
 	</p>
 	{#if finding}
 		<div class="mt-3">

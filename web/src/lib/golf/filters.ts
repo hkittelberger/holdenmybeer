@@ -2,7 +2,7 @@
 import { BADGES, badgesOf, isBadge, type BadgeKind } from './badges.ts';
 import { nameKey, plain } from './course.ts';
 import { fromRegionKey, regionKey, regionName } from './places.ts';
-import type { PublicCourse, PublicGolf } from './public.ts';
+import type { PublicCourse, PublicGolf, PublicPick } from './public.ts';
 
 /** courses on a page of the table */
 export const PAGE = 10;
@@ -126,18 +126,25 @@ export function chipsOf(v: FilterValues): { text: string; without: Partial<Filte
 	return chips;
 }
 
-/** What I still want to play in one place: my picks first, then the Top 100. */
-export function wishlistIn(
+export interface Wished extends PublicPick {
+	/** on the Top 100; null for my own pick */
+	rank: number | null;
+}
+/** Everything I still want to play, once each: my picks first, then the Top 100. */
+export function wished(golf: Pick<PublicGolf, 'picks' | 'top100'>): Wished[] {
+	const key = (c: { name: string; region: string; country: string }) =>
+		`${regionKey(c)} ${nameKey(c.name)}`;
+	const picks = golf.picks.map((p) => ({ ...p, rank: null }));
+	const known = new Set(picks.map(key));
+	const ranked = (golf.top100?.courses ?? [])
+		.filter((c) => !c.slug)
+		.map(({ slug: _, ...c }) => ({ ...c, country: 'US' }));
+	return [...picks, ...ranked.filter((c) => !known.has(key(c)))];
+}
+export const wishlistIn = (
 	place: string,
 	golf: Pick<PublicGolf, 'picks' | 'top100'>
-): { name: string; rank: number | null }[] {
-	const picks = golf.picks
-		.filter((p) => regionKey(p) === place)
-		.map(({ name }) => ({ name, rank: null }));
-	const known = new Set(picks.map((p) => nameKey(p.name)));
-	const ranked = (golf.top100?.courses ?? [])
-		.filter((c) => !c.slug && regionKey({ region: c.region, country: 'US' }) === place)
-		.filter((c) => !known.has(nameKey(c.name)))
+): { name: string; rank: number | null }[] =>
+	wished(golf)
+		.filter((w) => regionKey(w) === place)
 		.map(({ name, rank }) => ({ name, rank }));
-	return [...picks, ...ranked];
-}

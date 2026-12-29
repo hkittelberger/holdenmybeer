@@ -1,5 +1,18 @@
 <script lang="ts">
-	let { label, checked = $bindable() }: { label: string; checked: boolean } = $props();
+	import type { Snippet } from 'svelte';
+
+	let {
+		label,
+		checked = $bindable(),
+		small = false,
+		children
+	}: {
+		label: string;
+		checked: boolean;
+		small?: boolean;
+		/** after the label */
+		children?: Snippet;
+	} = $props();
 </script>
 
 <button
@@ -7,7 +20,9 @@
 	role="switch"
 	aria-checked={checked}
 	onclick={() => (checked = !checked)}
-	class="inline-flex min-h-9 items-center gap-2.5 text-left text-[14px] max-[780px]:min-h-11"
+	class="inline-flex items-center gap-2.5 text-left max-[780px]:min-h-11 {small
+		? 'min-h-6 text-[11px]'
+		: 'min-h-9 text-[14px]'}"
 >
 	<span
 		class="relative h-5 w-9 shrink-0 rounded-full border transition-colors duration-150 {checked
@@ -21,4 +36,5 @@
 		></span>
 	</span>
 	{label}
+	{@render children?.()}
 </button>

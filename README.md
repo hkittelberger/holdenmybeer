@@ -364,6 +364,13 @@ is worked out from the tables, so a course added in admin shows up on reload.
 - A pin, a table row and a search suggestion all call `filters.open()`. The map
   zooms there and `CoursePopup.svelte` shows it: my photo, else the aerial, else
   the state's outline. Pictures load only when their popup opens.
+- `YearPlayback.svelte` plays the years. It leaves the filters alone, and any
+  filter ends it. The wishlist's pins (`filters.wishlist`) are off by default;
+  courses without a position are left out, and `/admin/golf/rankings` counts them.
+- If the map can't load, `MapFailed.svelte` takes its place and rows open in the
+  list. "Try again" reloads the page when MapLibre itself didn't arrive, because
+  browsers remember a failed import.
+- `us.svg`, the shape shown while loading, comes from `web/scripts/state-shapes.mjs`.
 - The map's shapes are in `web/static/map/v1/` and browsers keep them for a year
   (`web/_headers`). To change one, make a new folder and point `MAP_DATA` at it.
 

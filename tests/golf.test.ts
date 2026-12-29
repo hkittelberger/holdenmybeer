@@ -680,7 +680,7 @@ describe("the hole", () => {
   });
 });
 
-const { byArchitect, countBy, perYear } = await import(`${lib}public.ts`);
+const { byArchitect, countBy, farthest, perYear } = await import(`${lib}public.ts`);
 const { NOTHING, readFilters, writeFilters } = await import(`${lib}filters.ts`);
 
 describe("the chart, the boards and the address", () => {
@@ -700,7 +700,8 @@ describe("the chart, the boards and the address", () => {
   });
 });
 
-const { fits, byDate, chipsOf, wishlistIn } = await import(`${lib}filters.ts`);
+const pins = await import(`${lib}pins.ts`);
+const { fits, byDate, chipsOf, wished, wishlistIn } = await import(`${lib}filters.ts`);
 const { badgesOf } = await import(`${lib}badges.ts`);
 
 describe("the table", () => {
@@ -724,10 +725,26 @@ describe("the table", () => {
   });
 
   test("a place's wishlist: my picks, then the unplayed Top 100, once each", () => {
-    const golf = { picks: [{ name: "Bandon Dunes Golf Course", city: "", region: "OR", country: "US" }], top100: { edition: "", courses: [
+    const golf = { picks: [{ name: "Bandon Dunes Golf Course", city: "", region: "OR", country: "US", lat: 43, lng: -124 }], top100: { edition: "", courses: [
       { rank: 1, name: "Bandon Dunes", city: "", region: "OR", slug: null }, { rank: 2, name: "Pacific Dunes", city: "", region: "OR", slug: null }, { rank: 3, name: "Played", city: "", region: "OR", slug: "p" }] } };
     assert.deepEqual(wishlistIn("US-OR", golf), [{ name: "Bandon Dunes Golf Course", rank: null }, { name: "Pacific Dunes", rank: 2 }]);
     assert.deepEqual(wishlistIn("FR", golf), []);
+  });
+
+  test("the wishlist's pins: one for each place, none without a position", () => {
+    const at = (name: string, lat: number | null, slug: string | null = null, region = "OR") => ({ rank: 1, name, city: "", region, lat, lng: lat && -124, slug });
+    const golf = { picks: [{ name: "Old Macdonald", city: "", region: "OR", country: "US", lat: 43, lng: -124 }], top100: { edition: "", courses: [
+      at("Old Macdonald Golf Course", 44), at("Old Macdonald", 45, null, "WI"), at("Sheep Ranch", 43), at("Lost", null), at("Played", 46, "played")] } };
+    const sites = pins.wishSites(wished(golf));
+    assert.deepEqual(sites.map((s: { places: { name: string }[] }) => s.places.map((p) => p.name)), [["Old Macdonald", "Sheep Ranch"], ["Old Macdonald"]]);
+  });
+
+  test("the farthest points: only in the US, and every course that shares the spot", () => {
+    const at = (name: string, lat: number, lng: number, country = "US") => ({ name, lat, lng, country });
+    const found = farthest([at("Paris", 60, 2, "FR"), at("Doral (Gold)", 25, -80), at("Doral (Blue)", 25, -80), at("Maine", 44, -69), at("Bay", 45, -84), at("Legacy", 36, -115)]);
+    assert.deepEqual(found.map((f: { side: string; courses: { name: string }[] }) => [f.side, ...f.courses.map((c) => c.name)]),
+      [["North", "Bay"], ["South", "Doral (Blue)", "Doral (Gold)"], ["East", "Maine"], ["West", "Legacy"]]);
+    assert.deepEqual(farthest([at("Paris", 48, 2, "FR")]), []);
   });
 
   test("a half-made top 10 stays on the server", async () => {
@@ -739,7 +756,6 @@ describe("the table", () => {
   });
 });
 
-const pins = await import(`${lib}pins.ts`);
 const { MAX_ZOOM } = await import(`${lib}map-style.ts`);
 
 describe("the map's pins", () => {

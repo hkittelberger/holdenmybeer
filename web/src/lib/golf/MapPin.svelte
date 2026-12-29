@@ -1,6 +1,6 @@
 <!-- One pin. The button is bigger than the dot, so it can be hit. -->
 <script lang="ts">
-	import { isShared, siteName, type Pin } from './pins';
+	import { isShared, siteName, type Pin, type WishPin } from './pins';
 	import { placeName } from './places';
 
 	let {
@@ -10,7 +10,7 @@
 		onpick,
 		ontip
 	}: {
-		pin: Pin;
+		pin: Pin | WishPin;
 		/** its middle, on the map */
 		x: number;
 		y: number;
@@ -19,24 +19,28 @@
 		ontip: (on: boolean) => void;
 	} = $props();
 
-	const c = $derived(pin.courses[0]);
-	const label = $derived(
-		pin.kind === 'group'
-			? `${pin.courses.length} courses, zoom in`
-			: isShared(pin)
-				? `${siteName(pin.courses)}, ${pin.courses.length} courses`
-				: `${c.name}, ${placeName(c)}${pin.top ? `, number ${pin.top} in the top 10` : ''}`
-	);
+	const wish = $derived(pin.kind === 'wishlist');
+	const shared = $derived(pin.kind === 'wishlist' ? pin.places.length > 1 : isShared(pin));
+	const label = $derived.by(() => {
+		if (pin.kind === 'wishlist')
+			return `${pin.places.map((w) => w.name).join(', ')}, wishlist, not yet played`;
+		if (pin.kind === 'group') return `${pin.courses.length} courses, zoom in`;
+		if (shared) return `${siteName(pin.courses)}, ${pin.courses.length} courses`;
+		const [c] = pin.courses;
+		return `${c.name}, ${placeName(c)}${pin.top ? `, number ${pin.top} in the top 10` : ''}`;
+	});
 	const ring = $derived(
 		pin.selected
 			? 'shadow-[0_0_0_2px_var(--color-raised),0_0_0_5px_var(--color-copper)]'
-			: isShared(pin)
+			: shared
 				? pin.kind === 'top10'
 					? 'shadow-[0_0_0_2px_var(--color-raised),0_0_0_3.5px_var(--color-copper)]'
 					: 'shadow-[0_0_0_2px_var(--color-raised),0_0_0_3.5px_var(--color-ink)]'
 				: pin.kind === 'group' && pin.top
 					? 'shadow-[0_0_0_2px_var(--color-raised),0_0_0_4px_var(--color-copper)]'
-					: 'shadow-[0_0_0_1.5px_var(--color-raised)]'
+					: wish
+						? ''
+						: 'shadow-[0_0_0_1.5px_var(--color-raised)]'
 	);
 	const level = $derived(
 		pin.selected
@@ -45,7 +49,9 @@
 				? 'z-[5]'
 				: pin.kind === 'played'
 					? 'z-[4]'
-					: 'z-[3]'
+					: wish
+						? 'z-[2]'
+						: 'z-[3]'
 	);
 
 	// letting go of the map over the pin it was dragged by isn't a click
@@ -76,8 +82,14 @@
 			? 'text-[12px]'
 			: 'text-[11px]'} {pin.kind === 'top10'
 			? 'bg-copper text-copper-text'
-			: 'bg-ink text-raised'} {ring}"
+			: wish
+				? 'border-[1.5px] border-ink bg-raised'
+				: 'bg-ink text-raised'} {ring}"
 		style="width:{pin.size}px;height:{pin.size}px"
-		>{pin.kind === 'group' ? pin.courses.length : (pin.top ?? '')}</span
+		>{pin.kind === 'group'
+			? pin.courses.length
+			: pin.kind === 'wishlist'
+				? ''
+				: (pin.top ?? '')}</span
 	>
 </button>

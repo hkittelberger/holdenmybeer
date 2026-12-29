@@ -3,11 +3,13 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { innerWidth } from 'svelte/reactivity/window';
 	import type { GeoJSONSource, Map as MapLibre, MapMouseEvent } from 'maplibre-gl';
+	import { wished } from './filters';
 	import { cityLabels, type City } from './city-labels';
 	import CoursePopup, { type Outline } from './CoursePopup.svelte';
 	import type { Filters } from './filters.svelte';
 	import { loadMapLibre } from './load-map';
 	import MapPin from './MapPin.svelte';
+	import YearPlayback from './YearPlayback.svelte';
 	import {
 		DETAIL_ZOOM,
 		MAP_DATA,
@@ -26,25 +28,28 @@
 		sitesOf,
 		toLngLat,
 		toWorld,
+		wishSites,
 		worldSize,
 		type Box,
 		type Pin,
-		type Point
+		type Point,
+		type WishPin
 	} from './pins';
 	import { fromRegionKey, regionKey, regionName } from './places';
-	import { countBy, type PublicCourse, type PublicGolf } from './public';
+	import { countBy, perYear, type PublicCourse, type PublicGolf } from './public';
 
 	let {
 		filters,
 		data,
 		matches,
-		failed = $bindable(false)
+		onfail
 	}: {
 		filters: Filters;
 		data: PublicGolf;
 		/** the ones that fit the filters: these get a pin */
 		matches: PublicCourse[];
-		failed?: boolean;
+		/** `code`: MapLibre itself didn't arrive. Browsers remember that until the page is reloaded */
+		onfail: (code: boolean) => void;
 	} = $props();
 
 	let box: HTMLDivElement;
@@ -63,7 +68,13 @@
 	const zoom = $derived(view.zoom);
 	const opened = $derived(filters.opened);
 	const chosen = $derived(opened && 'slug' in opened ? opened.slug : null);
-	const sites = $derived(sitesOf(matches));
+	/** the year the map is at while the years play. It leaves the filters alone, and out */
+	let year = $state<number | null>(null);
+	const shown = $derived(
+		year === null ? matches : data.courses.filter((c) => c.year <= (year ?? 0))
+	);
+	const years = $derived(perYear(data.courses, data.thisYear));
+	const sites = $derived(sitesOf(shown));
 	const laidOut = $derived(map ? layoutPins(sites, zoom, phone, chosen) : []);
 
 	const world = $derived(worldSize(zoom));
@@ -72,10 +83,35 @@
 		x: (p.x - view.x) * world + view.width / 2,
 		y: (p.y - view.y) * world + view.height / 2
 	});
+	const onView = (p: Point) =>
+		p.x > -10 && p.x < view.width + 10 && p.y > -10 && p.y < view.height + 10;
 	const pins = $derived(
-		laidOut
-			.map((pin) => ({ pin, ...place({ x: pin.x / world, y: pin.y / world }) }))
-			.filter((p) => p.x > -10 && p.x < view.width + 10 && p.y > -10 && p.y < view.height + 10)
+		laidOut.map((pin) => ({ pin, ...place({ x: pin.x / world, y: pin.y / world }) })).filter(onView)
+	);
+	const wishes = $derived(wishSites(wished(data)));
+	const wishPins = $derived.by(() => {
+		if (!map || !filters.wishlist) return [];
+		const at = wishes.map((w) => ({ w, ...place(w) })).filter(onView);
+		return at.map((p) => {
+			// as far as half way to the next pin, so none covers another
+			const next = Math.min(
+				...[...at, ...pins].map((o) => (o === p ? Infinity : Math.hypot(o.x - p.x, o.y - p.y)))
+			);
+			const selected =
+				opened?.kind === 'wishlist' && p.w.key === `wish:${opened.lat},${opened.lng}`;
+			const size = selected ? 15 : 11;
+			const hit = Math.max(size, Math.min(phone ? 44 : 28, next));
+			const pin: WishPin = { ...p.w, kind: 'wishlist', selected, size, hit };
+			return { pin, x: p.x, y: p.y };
+		});
+	});
+	/** west to east, which is the order of the tab key */
+	const all = $derived(
+		[...pins, ...wishPins].sort((a, b) => a.x - b.x) as {
+			pin: Pin | WishPin;
+			x: number;
+			y: number;
+		}[]
 	);
 	const labels = $derived(
 		zoom < DETAIL_ZOOM
@@ -84,21 +120,27 @@
 					cities,
 					(c) => place(toWorld(c.lon, c.lat)),
 					{ clientWidth: view.width, clientHeight: view.height },
-					pins
+					all
 				)
 	);
 
+	const nameOf = (pin: Pin | WishPin) => {
+		if (pin.kind === 'wishlist')
+			return `${pin.places.length > 1 ? `${pin.places.length} courses` : pin.places[0].name} · wishlist`;
+		return isShared(pin)
+			? `${siteName(pin.courses)}, ${pin.courses.length} courses`
+			: pin.courses[0].name;
+	};
 	/** the pin whose name is shown */
 	let tipped = $state<string | null>(null);
 	let tipWidth = $state(0);
 	const tip = $derived.by(() => {
-		const p = pins.find((p) => p.pin.key === tipped);
+		const p = all.find((p) => p.pin.key === tipped);
 		if (!p || p.pin.kind === 'group') return null;
-		const { courses } = p.pin;
 		const half = tipWidth / 2 + 8;
 		const up = p.y - p.pin.size / 2 - 9;
 		return {
-			text: isShared(p.pin) ? `${siteName(courses)}, ${courses.length} courses` : courses[0].name,
+			text: nameOf(p.pin),
 			x: Math.max(half, Math.min(view.width - half, p.x)),
 			y: up > 30 ? up : p.y + p.pin.size / 2 + 36
 		};
@@ -184,6 +226,7 @@
 		const moved = key !== (shownPlace ?? '');
 		shownPlace = key;
 		untrack(() => {
+			year = null; // a filter ends the playback
 			const seen = () =>
 				sites.some((s) => {
 					const { x, y } = place(s);
@@ -204,6 +247,7 @@
 		const c = data.courses.find((c) => c.slug === slug);
 		if (!c) return;
 		untrack(() => {
+			if (year !== null && c.year > year) year = null; // it has no pin yet
 			flying = true;
 			go(
 				{ center: toWorld(c.lng, c.lat), zoom: Math.max(layout.course, view.zoom) },
@@ -213,7 +257,7 @@
 	});
 	const pointAt = $derived.by(() => {
 		if (!opened) return null;
-		if (opened.kind === 'unplayed') return place(toWorld(opened.lng, opened.lat));
+		if ('lng' in opened) return place(toWorld(opened.lng, opened.lat));
 		const c = data.courses.find((c) => c.slug === chosen);
 		return c ? place(toWorld(c.lng, c.lat)) : null;
 	});
@@ -235,8 +279,15 @@
 			to!.scrollIntoView({ block: 'center' });
 	}
 
-	function pick(pin: Pin, e: MouseEvent) {
+	function pick(pin: Pin | WishPin, e: MouseEvent) {
 		tipped = null;
+		if (pin.kind === 'wishlist') {
+			const [w] = pin.places;
+			filters.open({ kind: 'wishlist', lng: w.lng!, lat: w.lat! }, e, () =>
+				pinLayer.querySelector<HTMLElement>(`[data-pin="${pin.key}"]`)
+			);
+			return;
+		}
 		if (pin.kind !== 'group') {
 			const kind = isShared(pin) ? 'site' : 'course';
 			filters.open({ kind, slug: pin.key }, e, () => pinOf([pin.key]));
@@ -259,6 +310,9 @@
 
 	// ── the states ──
 	const counts = $derived(countBy(data.courses));
+	$effect(() => {
+		if (!filters.wishlist && opened?.kind === 'wishlist') filters.opened = null;
+	});
 	const countOf = (key: string) => counts.find((p) => regionKey(p) === key)?.count ?? 0;
 	const sourceOf = (key: string) =>
 		key === 'FR'
@@ -271,11 +325,16 @@
 		if (at) map?.setFeatureState(at, state);
 	};
 
-	// Always every course, whatever the filters say.
+	// Every course, whatever the filters say, or those up to the year that plays.
+	const countsNow = $derived(
+		new Map((year === null ? counts : countBy(shown)).map((p) => [regionKey(p), p.count]))
+	);
 	$effect(() => {
-		for (const p of counts) mark(regionKey(p), { n: p.count });
+		for (const p of counts) mark(regionKey(p), { n: countsNow.get(regionKey(p)) ?? 0 });
 	});
-	const outlined = $derived(opened?.kind === 'unplayed' ? opened.place : filters.values.place);
+	const outlined = $derived(
+		opened?.kind === 'unplayed' ? opened.place : year === null ? filters.values.place : ''
+	);
 	$effect(() => {
 		const key = outlined;
 		if (!map || !key) return;
@@ -287,7 +346,7 @@
 	$effect(() => {
 		const key = hovered;
 		if (!map) return;
-		const n = countOf(key);
+		const n = countsNow.get(key) ?? 0;
 		map.getCanvas().style.cursor = key ? 'pointer' : '';
 		map.getCanvas().title = key
 			? `${regionName(fromRegionKey(key))}, ${n ? `${n} ${n === 1 ? 'course' : 'courses'}` : 'not yet played'}`
@@ -321,10 +380,14 @@
 	onMount(() => {
 		let gone = false;
 		let made: MapLibre | undefined;
+		let code = false;
 
 		async function start() {
 			const [lib, names] = await Promise.all([
-				loadMapLibre(),
+				loadMapLibre().catch((e) => {
+					code = true;
+					throw e;
+				}),
 				fetch(`${MAP_DATA}/cities.json`).then((r) => r.json() as Promise<City[]>)
 			]);
 			if (gone) return;
@@ -376,7 +439,11 @@
 			if (matchMedia('(hover: hover)').matches) m.on('mousemove', (e) => (hovered = under(e)));
 			m.on('mouseout', () => (hovered = ''));
 			m.on('click', clickState);
-			await m.once('load');
+			// one missing file would leave half a map
+			await new Promise((done, fail) => {
+				m.once('load', done);
+				m.once('error', (e) => fail(e.error));
+			});
 			if (gone) return;
 			outlines = await readOutlines(m);
 			if (gone) return;
@@ -389,8 +456,9 @@
 				if (!seen.some((s) => s.isIntersecting)) return;
 				near.disconnect();
 				start().catch((e) => {
+					if (gone) return;
 					console.error('map failed', e);
-					failed = !gone;
+					onfail(code);
 				});
 			},
 			{ rootMargin: '600px 0px' }
@@ -419,9 +487,10 @@
 />
 
 <MapSpace
-	text={map ? '' : failed ? 'The map didn’t load' : 'Loading the map'}
+	loading={!map}
 	most={Math.max(0, ...counts.filter((p) => p.count < 100).map((p) => p.count))}
 	top10={data.courses.some((c) => c.top10)}
+	bind:wishlist={filters.wishlist}
 >
 	{#if map}
 		<div
@@ -472,7 +541,7 @@
 				style="left:{l.x}px;top:{l.y}px">{l.name}</span
 			>
 		{/each}
-		{#each pins as p (p.pin.key)}
+		{#each all as p (p.pin.key)}
 			<MapPin
 				pin={p.pin}
 				x={p.x}
@@ -505,6 +574,15 @@
 			width={view.width}
 			height={view.height}
 			onclose={(e) => close(e.detail === 0)}
+		/>
+	{/if}
+	{#if map && years.length > 1}
+		<YearPlayback
+			bind:year
+			first={years[0].year}
+			last={years[years.length - 1].year}
+			count={shown.length}
+			onmove={() => (filters.opened = null)}
 		/>
 	{/if}
 </MapSpace>

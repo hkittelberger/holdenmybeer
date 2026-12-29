@@ -1,10 +1,20 @@
 <!-- What is still to play: Golf Digest's public Top 100 as a checklist, and my own picks. -->
 <script lang="ts">
+	import Switch from '$lib/design/Switch.svelte';
 	import MetricToggle from '$lib/design/MetricToggle.svelte';
 	import { placeName } from './places';
 	import type { PublicList, PublicPick } from './public';
 
-	let { list, picks }: { list: PublicList | null; picks: PublicPick[] } = $props();
+	let {
+		list,
+		picks,
+		onMap = $bindable()
+	}: {
+		list: PublicList | null;
+		picks: PublicPick[];
+		/** its pins are on the map */
+		onMap: boolean;
+	} = $props();
 
 	// Golf Digest keeps its newest list at one address.
 	const SOURCE =
@@ -25,9 +35,15 @@
 	let part = $state(0);
 </script>
 
-{#if list}
-	<div class="mb-[22px] max-[780px]:mb-3.5">
-		<MetricToggle options={[TOP, MINE]} tall name="Wishlist to show" bind:value={tab} />
+{#if list || picks.length}
+	<div class="mb-[22px] flex flex-wrap items-center justify-between gap-x-6 max-[780px]:mb-1.5">
+		{#if list}
+			<MetricToggle options={[TOP, MINE]} tall name="Wishlist to show" bind:value={tab} />
+		{/if}
+		<Switch label="Show wishlist on the map" bind:checked={onMap}>
+			<span aria-hidden="true" class="size-2.5 rounded-full border-[1.5px] border-ink bg-raised"
+			></span>
+		</Switch>
 	</div>
 {/if}
 

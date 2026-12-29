@@ -14,7 +14,9 @@ export type Opened =
 	/** a clubhouse with several courses, by the slug of its first one */
 	| { kind: 'site'; slug: string }
 	/** a state without courses, and where it was clicked */
-	| { kind: 'unplayed'; place: string; lng: number; lat: number };
+	| { kind: 'unplayed'; place: string; lng: number; lat: number }
+	/** the wishlist courses at one place */
+	| { kind: 'wishlist'; lng: number; lat: number };
 
 /**
  * The one filter state of /courses: the search bars, the panels, the chart, the
@@ -25,6 +27,9 @@ export class Filters {
 	values = $state<FilterValues>({ ...NOTHING });
 	/** the course or state chosen on the map or in the table. Any filter change lets go of it */
 	opened = $state<Opened | null>(null);
+
+	/** the wishlist's pins, switched on in the map's key or above the wishlist */
+	wishlist = $state(false);
 
 	/** Where the focus goes when it closes. Looked up then, because pins and rows get redrawn. */
 	opener: (() => HTMLElement | null | undefined) | null = null;

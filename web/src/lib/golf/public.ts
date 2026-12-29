@@ -33,12 +33,23 @@ export interface PublicCourse extends Region {
 export interface PublicPick extends Region {
 	name: string;
 	city: string;
+	/** for its pin; null until it is found */
+	lat: number | null;
+	lng: number | null;
 }
 
 export interface PublicList {
 	edition: string;
 	/** `slug`: my course, when I've played it */
-	courses: { rank: number; name: string; city: string; region: string; slug: string | null }[];
+	courses: {
+		rank: number;
+		name: string;
+		city: string;
+		region: string;
+		lat: number | null;
+		lng: number | null;
+		slug: string | null;
+	}[];
 }
 
 export interface PublicGolf {
@@ -74,6 +85,29 @@ export function countBy(courses: Region[]): { region: string; country: string; c
 	return [...found.values()].sort(
 		(a, b) => b.count - a.count || regionName(a).localeCompare(regionName(b))
 	);
+}
+
+export interface Farthest {
+	side: 'North' | 'South' | 'East' | 'West';
+	/** more than one when they share a clubhouse */
+	courses: PublicCourse[];
+}
+/** The farthest I've played each way, in the United States. */
+export function farthest(courses: PublicCourse[]): Farthest[] {
+	const us = courses.filter((c) => c.country === 'US');
+	if (!us.length) return [];
+	const most = (by: (c: PublicCourse) => number) => {
+		const c = us.reduce((a, b) => (by(b) > by(a) ? b : a));
+		return us
+			.filter((o) => o.lat === c.lat && o.lng === c.lng)
+			.sort((a, b) => a.name.localeCompare(b.name));
+	};
+	return [
+		{ side: 'North', courses: most((c) => c.lat) },
+		{ side: 'South', courses: most((c) => -c.lat) },
+		{ side: 'East', courses: most((c) => c.lng) },
+		{ side: 'West', courses: most((c) => -c.lng) }
+	];
 }
 
 /** One of the fifty. DC has a code too, but isn't a state. */

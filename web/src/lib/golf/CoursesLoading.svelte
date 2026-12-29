@@ -52,7 +52,8 @@
 <section aria-label="The map" class="mt-24 max-[780px]:mt-16">
 	<SectionHeader wide kicker="Section B — The map" title="Where I’ve played" />
 	<div class="mb-6">{@render search()}</div>
-	<MapSpace />
+	<div inert><MapSpace /></div>
+	<div class="{block} mt-7 h-[200px] min-[780px]:mt-[30px] min-[780px]:h-[107px]"></div>
 </section>
 
 <section aria-label="Every course" class="mt-24 max-[780px]:mt-16">
