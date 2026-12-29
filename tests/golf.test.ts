@@ -632,6 +632,12 @@ describe("the public page's data", () => {
     assert.deepEqual(sent.courses.map((c: { name: string }) => c.name), ["Alpha", "Beta"], "by name within a month");
   });
 
+  test("an aerial hidden in admin isn't sent", async () => {
+    await importCourses(db, new Map([["a", course({ name: "Alpha" })], ["b", course({ name: "Beta" })]]));
+    await db.query("update golf_courses set aerial_key = 'aerial/x', aerial_hidden = name = 'Beta'");
+    assert.deepEqual((await load()).courses.map((c: { aerial: string | null }) => c.aerial), ["aerial/x", null]);
+  });
+
   test("rank now, best rank and the newest public list", async () => {
     await importCourses(db, new Map([["a", course({ name: "Alpha" })], ["b", course({ name: "Beta" })]]));
     await db.query("insert into golf_ranking_editions (list, edition, start_year) values ('public', '2023-24', 2023), ('public', '2025-26', 2025)");
