@@ -1,29 +1,29 @@
 {
-  "lastRunAt": "2027-01-02T17:07:45.723Z",
-  "fetched": 0,
-  "inserted": 0,
+  "lastRunAt": "2027-01-02T18:07:20.657Z",
+  "fetched": 13,
+  "inserted": 13,
   "skipped": 0,
   "metadata": {
-    "ranAt": "2027-01-02T17:07:45.833Z",
+    "ranAt": "2027-01-02T18:07:20.840Z",
     "ok": true,
     "quotaHit": false,
     "stoppedOn": "queue-empty",
     "budget": 50,
-    "spent": 0,
+    "spent": 2,
     "tracks": {
       "resolved": 0,
       "notFound": 0,
       "remaining": 0
     },
     "tracklists": {
-      "resolved": 0,
+      "resolved": 1,
       "notFound": 0,
       "remaining": 0
     },
     "artists": {
-      "resolved": 0,
+      "resolved": 1,
       "remaining": 0
     },
-    "note": "resolved 0 track(s) (+0 unavailable), 0 tracklist(s) and 0 artist photo(s) in 0 call(s); 0 tracks + 0 tracklists + 0 photos left; stopped on queue-empty, rate ended at 2 req/s."
+    "note": "resolved 0 track(s) (+0 unavailable), 1 tracklist(s) and 1 artist photo(s) in 2 call(s); 0 tracks + 0 tracklists + 0 photos left; stopped on queue-empty, rate ended at 2 req/s."
   }
 }
